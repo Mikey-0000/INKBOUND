@@ -8,16 +8,31 @@ Same courier, same game, but every chapter is drawn from scratch in its own art 
 
 | Chapter | Art style | New move |
 |---|---|---|
-| 1. The Inkwood | 1930s rubber-hose cartoon | stomping, mushroom bounces, sleepy clouds |
+| 1. The Forgotten Inkwood | painted woodland, vintage cartoon characters | climbing, red-cap bounces, paint lantern, faded boughs |
 | 2. The Moonlit Keep | gothic pixel art | cape glide |
 | 3. After Hours | Japanese woodblock print | wall jump, ink dash |
 | 4. Dreamwalker | child's crayon drawing | gravity flip |
 | 5. The Clockwork Eraser | cut-paper craft | a chase using your moves |
 
-## The prologue
-Begin the story plays an animated comic, the courier breaks out of its last panel, and you are playing: a tree that wakes and lifts you a path, an acorn that charges and gets dizzy, the eraser turning the page to pencil, a paint pot that brings it back with a giant brush and a leaf bridge, a big bird across the ravine and a letter to post. A test bot running straight through takes about 46 seconds after the comic; exploring takes longer. It can be skipped from the pause menu.
+## Chapter one
+Begin the story asks for a difficulty, plays a comic, and the courier bursts out of its last panel onto **Page 1, The Forgotten Grove**: a tall page with a climb inside a hollow tree, a hidden nook, a bough lift, a bridge that has been rubbed out until you light the paint lantern, and faded boughs that come and go. It ends at the Sanctuary Gate, where the Acorn King waits.
 
-The **Animation Room** on the title screen plays every courier and cast animation, with frame stepping, speed and onion skin.
+Pages 2 (Beneath the Roots) and 3 (The Acorn King's Sanctuary) and the redesigned King are **not built yet**. The King is still the earlier design, in a repainted arena.
+
+The **Animation Room** on the title screen plays the courier and cast animations.
+
+## Difficulty
+| | Storybook | Adventure | Inkstorm | The Final Draft |
+|---|---|---|---|---|
+| Hearts | 5 | 3 | 2 | 1 |
+| Jump forgiveness | most | standard | tighter | tightest |
+| Page 1 | extra boards, more lanterns | the standard page | new enemies, thorns, tighter boughs | smallest boughs, fewest lanterns, ambushes |
+| Losing all hearts | last lantern | last lantern | the page starts again | last lantern |
+| The King | slow, long dizzy spells | standard | more leaps, falling acorns | most leaps, echo shockwaves, more acorns |
+
+Chapters 2 to 5 currently change only the number of hearts. Completion, best time, flawless runs and the golden seal (Inkstorm and Final Draft) are recorded per difficulty. Finishing chapter one on Inkstorm gives the courier a gold trail, and on The Final Draft a pink one. A save from the earlier version counts as Adventure.
+
+The settings live in `difficulty/*.tres`; Page 1's layouts per difficulty are in `tools/grove.py`.
 
 ## Bosses
 Each chapter ends in a boss room, and each boss is beaten with that chapter's move.
@@ -40,20 +55,21 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
 | Pause | Esc, P | Start |
 
 ## Build and test
-    python3 tools/levels.py   # run inside tools/: level JSON and platform art
+    cd tools && python3 levels.py          # chapters 2 to 5: level JSON and platform art
+    python3 tools/grove.py                 # chapter one: layouts and painted art
+    python3 tools/paint/ui_art.py          # book covers and comic backdrops (after grove.py)
+    sh tools/paint/import_settings.sh      # lossy import for the painted art
     python3 tools/audio.py    # music and sound effects
     cd tools/rig && python3 bake.py && python3 cast.py   # courier and cast animation
-    python3 tools/showcase_level.py                      # prologue layout
     cd tools && python3 ui_art.py          # menu paper
     cd tools/styles && python3 build.py    # backdrops, courier, enemies, items, effects
-    cd tools && python3 covers.py          # chapter covers
+    cd tools && python3 covers.py          # covers for chapters 2 to 5
     godot --headless --import .
-    godot --headless -s tests/solve.gd                    # every page, boss and exit is beatable
+    godot --headless -s tests/solve.gd                    # every page is completable, all four difficulties
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving
-    godot --headless --fixed-fps 60 -s tests/showcase.gd  # a bot plays the prologue
     godot --headless --export-release Web build/web/index.html
 
 The art tools need `pycairo`, `numpy` and `Pillow`; audio needs `ffmpeg`. The web build is served from the `gh-pages` branch.
 
 ## Not done yet
-The new animation library covers the courier in chapter 1 and the prologue. Chapters 2 to 5 still use their earlier sprites. All drawings are made by code, not by an illustrator. No touch controls. Frame rate has not been measured on real hardware and controller input has not been tried on a physical pad.
+Pages 2 and 3 of chapter one and the new Acorn King. The painted art is made by code, not by an illustrator. Chapters 2 to 5 keep their earlier sprites and scenery. No touch controls. Frame rate has not been measured on real hardware and controller input has not been tried on a physical pad.

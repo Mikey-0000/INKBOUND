@@ -8,44 +8,71 @@ const LIMIT := 60000
 func _init() -> void:
 	var only := OS.get_cmdline_user_args()
 	var fails := 0
-	for w in 5:
-		if only.size() and not str(w) in only:
+	var jobs := []      # [label, level id, difficulty]
+	for d in 4:
+		jobs.append(["grove_%d" % d, "grove_%d" % d, d])
+		jobs.append(["gate_%d" % d, "gate", d])
+	for w in range(1, 5):
+		jobs.append(["w%d" % w, "w%d" % w, 1])
+	for job: Array in jobs:
+		if only.size() and not job[0] in only:
 			continue
-		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://levels/w%d.json" % w))
+		var w: String = job[0]
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s.json" % job[1]))
 		var sim := Sim.new()
+		sim.rules = load("res://difficulty/%d.tres" % job[2])
 		sim.load_level(data)
 		var goals := []
-		for p in data.pages:
-			goals.append([Vector2(p[0], p[1]), "page"])
-		goals.sort_custom(func(a, b): return a[0].x < b[0].x)
-		goals.append([Vector2(data.boss.arena + 60, data.boss.floor - Sim.HH), "arena"])
+		if data.has("route"):
+			for p in data.route:
+				goals.append([Vector2(p[0], p[1]), "waypoint"])
+			if data.seal:
+				pass      # the seal is an optional mastery extra, searched separately
+		else:
+			for p in data.pages:
+				goals.append([Vector2(p[0], p[1]), "page"])
+			goals.sort_custom(func(a, b): return a[0].x < b[0].x)
+		if data.has("boss"):
+			goals.append([Vector2(data.boss.arena + 60, data.boss.floor - Sim.HH), "arena"])
 		var ok := true
 		var started := Time.get_ticks_msec()
 		for goal in goals:
 			var best := search(sim, goal[0], false)
 			if best.is_empty():
-				print("FAIL world %d: cannot reach %s at %s (got as far as %s)" % [w + 1, goal[1], goal[0], reached])
+				print("FAIL %s: cannot reach %s at %s (got as far as %s)" % [w, goal[1], goal[0], reached])
 				ok = false
 				fails += 1
 				break
 			sim.load_state(best)
+			if OS.has_environment("TRACE"):
+				print("  %s reached %s at t=%.1f" % [w, goal[0], sim.t])
+		if ok and data.get("seal", []):
+			var side := Sim.new()
+			side.rules = sim.rules
+			side.load_level(data)
+			side.switches = 2
+			var from := Vector2(1675, 940) if data.seal[0] < 2500 else Vector2(3150, 736)
+			side.spawn(from)
+			if search(side, Vector2(data.seal[0], data.seal[1]), false).is_empty():
+				print("FAIL %s: mastery seal unreachable (got as far as %s)" % [w, reached])
+				fails += 1
 		while ok and sim.bhp > 0:
 			var before := sim.t
 			var n := sim.bhp
 			var best := fight(sim)
 			if best.is_empty():
-				print("FAIL world %d: cannot land hit on boss with %d hp left" % [w + 1, n])
+				print("FAIL %s: cannot land hit on boss with %d hp left" % [w, n])
 				ok = false
 				fails += 1
 			else:
 				sim.load_state(best)
-				print("  world %d boss hit %d after %.1fs" % [w + 1, sim.boss_max() - sim.bhp, sim.t - before])
+				print("  %s boss hit %d after %.1fs" % [w, sim.boss_max() - sim.bhp, sim.t - before])
 		if ok and search(sim, Vector2(data.door[0], data.door[1] - 40), true).is_empty():
-			print("FAIL world %d: cannot reach door" % (w + 1))
+			print("FAIL %s: cannot reach door" % w)
 			ok = false
 			fails += 1
 		if ok:
-			print("PASS world %d %s: all pages and door reachable, %.1fs of play, searched in %.1fs" % [w + 1, data.name, sim.t, (Time.get_ticks_msec() - started) / 1000.0])
+			print("PASS %s %s: all pages and door reachable, %.1fs of play, searched in %.1fs" % [w, data.name, sim.t, (Time.get_ticks_msec() - started) / 1000.0])
 	print("FAILURES: %d" % fails)
 	quit(1 if fails else 0)
 
@@ -126,11 +153,18 @@ func search(sim: Sim, goal: Vector2, is_door: bool) -> Array:
 					return sim.save_state()
 			if bad:
 				continue
+			var timed := false     # near something that runs on a clock
+			for l: Dictionary in sim.level.get("ledges", []):
+				if l.has("cycle") and absf(l.p[0][0] - sim.x) < 420.0:
+					timed = true
+			for e: Dictionary in sim.level.enemies:
+				if absf(e.x - sim.x) < 420.0 and absf(e.y - sim.y) < 200.0 and sim.level.has("grove"):
+					timed = true
 			var moving := false
 			for m in sim.level.movers:
 				if absf(m.a[0] - sim.x) < 800.0:
 					moving = true
-			var key := [int(sim.x / 24), int(sim.y / 24), int(signf(sim.vx)), int(sim.vy / 250), sim.g, sim.dash_ready, sim.flip_ready, sim.held, sim.grounded, sim.wall, sim.ride, int(sim.t * 2.0) % 28 if moving else 0, got]
+			var key := [int(sim.x / 24), int(sim.y / 24), int(signf(sim.vx)), int(sim.vy / 250), sim.g, sim.dash_ready, sim.flip_ready, sim.held, sim.grounded, sim.wall, sim.ride, sim.switches, int(sim.t * 4.0) % 144 if timed else (int(sim.t * 2.0) % 28 if moving else 0), got]
 			if seen.has(key):
 				continue
 			seen[key] = true

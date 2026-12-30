@@ -35,8 +35,8 @@ var _art := {}
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for n in ["sky.webp", "far.webp", "mid.webp", "sun2.png", "sun3.png", "mark_mill.png", "blades.png", "mark_house.png", "mark_village.png", "mark_oak.png", "s0.webp"]:
-		_art[n.get_slice(".", 0)] = load("res://art/w0/" + n)
+	for n in ["sky", "far", "mid", "tree", "ground"]:
+		_art[n] = load("res://art/grove/intro_%s.webp" % n)
 	_over = Control.new()
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_draw_over)
@@ -96,16 +96,16 @@ func _tex(c: CanvasItem, name: String, at: Vector2, scale := 1.0) -> void:
 
 ## Sky and two ranks of hills, sliding at different speeds.
 func _country(c: CanvasItem, size: Vector2, x: float, scale: float) -> void:
-	_tex(c, "sky", Vector2(-40 - fmod(x * 0.05, 40.0), -60 * scale), scale)
-	_tex(c, "far", Vector2(-fmod(x * 0.25 + 200.0, 500.0), size.y - 690 * scale), scale)
-	_tex(c, "mid", Vector2(-fmod(x * 0.6 + 300.0, 700.0), size.y - 660 * scale), scale)
+	_tex(c, "sky", Vector2(-40 - fmod(x * 0.05, 60.0), -40 * scale), scale)
+	_tex(c, "far", Vector2(-fmod(x * 0.2 + 60.0, 520.0 * scale), size.y - 610 * scale), scale)
+	_tex(c, "mid", Vector2(-fmod(x * 0.45 + 200.0, 780.0 * scale), size.y - 650 * scale), scale)
 
 func _ground(c: CanvasItem, y: float, x: float) -> void:
-	var t: Texture2D = _art["s0"]
-	var w := t.get_width() - 48.0
+	var t: Texture2D = _art["ground"]
+	var w := 620.0
 	var start := -fmod(x, w)
 	while start < 1300.0:
-		c.draw_texture(t, Vector2(start - 24.0, y - 24.0))
+		c.draw_texture(t, Vector2(start - 40.0, y - 40.0))
 		start += w
 
 ## Dark leaves close to the lens.
@@ -123,22 +123,12 @@ func _build_page_one() -> void:
 	var a := _panel(Rect2(60, 36, 1160, 350), Vector2(0, -460), 0.2, -0.008)
 	var wide := _layer(a, 0.2, func(c: Control, t: float):
 		_country(c, c.size, t * 26.0, 1.0)
-		_tex(c, "sun3", Vector2(860, 26 - minf(t, 2.0) * 3.0 + sin(t * 2.0) * 4.0), 0.75)
-		_tex(c, "mark_mill", Vector2(150 - t * 8.0, 70), 0.95)
-		var hub := Vector2(150 - t * 8.0, 70) + Vector2(32, 26)
-		var blades: Texture2D = _art["blades"]
-		c.draw_set_transform(hub, t * 0.9, Vector2.ONE * 0.8)
-		c.draw_texture(blades, -blades.get_size() / 2.0)
-		c.draw_set_transform(Vector2.ZERO)
-		_tex(c, "mark_house", Vector2(420 - t * 10.0, 90), 0.92)
-		_tex(c, "mark_village", Vector2(780 - t * 12.0, 150), 0.8)
+		_tex(c, "tree", Vector2(640 - t * 12.0, -250), 0.95)
 		for i in 5:
 			var at := Vector2(-80 + t * (90.0 + i * 8.0) - i * 70.0, 70 + i * 17.0 + sin(t * 3.0 + i) * 9.0)
 			Flipbook.draw_cast(c, "bird", "fly", t + i * 0.13, at, 0.55)
 		_ground(c, 322, t * 14.0)
 		Flipbook.draw_courier(c, "walk", Flipbook.index(Flipbook.courier(), "walk", t), Vector2(300 + t * 46.0, 322), 0.36)
-		for i in 9:
-			Flipbook.draw_cast(c, "flower%d" % (i % 3), "dance", t + i * 0.2, Vector2(640 + i * 56.0 - t * 14.0, 326), 0.55)
 		_foreground(c, c.size, t * 60.0))
 	_camera(wide, 1.12, 1.0, Vector2(24, 0), 6.0)
 	# medium: he reads the address, then waves
@@ -146,8 +136,6 @@ func _build_page_one() -> void:
 	var medium := _layer(b, 2.4, func(c: Control, t: float):
 		_country(c, c.size, 620.0 + t * 8.0, 0.8)
 		_ground(c, 252, 300.0)
-		for i in 6:
-			Flipbook.draw_cast(c, "flower%d" % (i % 3), "dance" if t > 2.6 else "sway", t + i * 0.3, Vector2(30 + i * 84.0, 262), 0.85)
 		var f := Flipbook.courier("cine")
 		var read := 2.6
 		var anim := "read_letter" if t < read else "wave"
@@ -176,8 +164,7 @@ func _build_page_two() -> void:
 	var a := _panel(Rect2(60, 36, 780, 648), Vector2(0, 760), at, -0.01)
 	var back := _layer(a, at, func(c: Control, t: float):
 		_country(c, c.size, 500.0 + t * 6.0, 1.4)
-		_tex(c, "sun2", Vector2(450, 40), 0.9)
-		_tex(c, "mark_oak", Vector2(60, 250), 1.0)
+		_tex(c, "tree", Vector2(20, 10), 0.95)
 		_ground(c, 590, 0.0), _sh(true))
 	var front := _layer(a, at, func(c: Control, t: float):
 		var k := clampf((t - 1.0) / 3.2, 0.0, 1.0)

@@ -117,12 +117,8 @@ func _draw() -> void:
 		anchor = Flipbook.courier_anchor(folder)
 	else:
 		var info := Flipbook.cast_info(who)
-		scale_to = minf(1.0, 500.0 / float(info.frame[1])) * (1.0 if who in ["tree", "bigbird", "eraser", "brush"] else 2.0)
+		scale_to = minf(1.0, 500.0 / float(info.frame[1])) * (1.0 if who == "eraser" else 2.0)
 		anchor = Vector2(info.anchor[0], info.anchor[1])
-		if who == "brush":
-			anchor.y = info.frame[1] * 0.95
-		if who == "leaf":
-			anchor.y += 120
 	draw_set_transform(floor_at, 0.0, Vector2.ONE * scale_to)
 	if onion:
 		draw_texture(f.get_frame_texture(anim, posmod(i - 1, n)), -anchor, Color(1, 0.3, 0.2, 0.3))

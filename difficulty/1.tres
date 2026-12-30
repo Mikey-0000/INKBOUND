@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Difficulty" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/difficulty.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+index = 1
+title = "Adventure"
+tagline = "The way it was written."
+lines = "Three hearts
+Grumps and moths
+Standard lanterns
+Faded boughs come and go"
+colour = Color(0.247, 0.561, 0.627, 1)
+hearts = 3
+coyote = 0.1
+buffer = 0.12
+ledge_grace = 8.0
+restart_page = false
+boss_leaps = 2
+boss_dizzy = 2.0
+boss_wave = 340.0
+boss_acorns = 0
+boss_echo = false

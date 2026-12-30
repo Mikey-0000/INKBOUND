@@ -5,6 +5,8 @@ import cairo
 INK = (0.08, 0.05, 0.07)
 
 def hexc(h, a=1.0):
+    if not isinstance(h, str):
+        return (h[0], h[1], h[2], a)
     h = h.lstrip('#')
     return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, a)
 

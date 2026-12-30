@@ -49,7 +49,7 @@ def cover(w):
 
 def build():
     os.makedirs('../art/covers', exist_ok=True)
-    for w in range(5):
+    for w in range(1, 5):      # chapter 1 is tools/paint/ui_art.py
         cover(w)
 
 if __name__ == '__main__':

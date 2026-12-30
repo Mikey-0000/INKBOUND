@@ -217,7 +217,7 @@ func room() -> void:
 func map() -> void:
 	_clear()
 	backdrop = TextureRect.new()
-	backdrop.texture = load("res://art/w0/sky.webp")
+	backdrop.texture = load("res://art/covers/back0.webp")
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)
 	var shade := ColorRect.new()
@@ -256,14 +256,14 @@ func map() -> void:
 				name_tag.text = game.NAMES[i]
 				name_tag.add_theme_font_override("font", TitleCard.FONTS[i])
 				name_tag.add_theme_font_size_override("font_size", [46, 28, 46, 52, 38][i])
-				info.text = "%s     Boss: %s" % [game.BLURB[i], game.BOSS_NAMES[i]]
-				backdrop.texture = load("res://art/w%d/sky.webp" % i)
+				info.text = "%s     Boss: %s     %s" % [game.BLURB[i], game.BOSS_NAMES[i], _best(i)]
+				backdrop.texture = load("res://art/w%d/sky.webp" % i if i else "res://art/covers/back0.webp")
 				backdrop.modulate.a = 0.3
 				backdrop.create_tween().tween_property(backdrop, "modulate:a", 1.0, 0.35)
 		b.focus_entered.connect(lift.bind(true))
 		b.focus_exited.connect(lift.bind(false))
 		b.mouse_entered.connect(b.grab_focus)
-		b.pressed.connect(func(): game.sound("post"); game.play(i))
+		b.pressed.connect(func(): game.sound("post"); game.choose_difficulty(game.play.bind(i), game.show_map))
 		if not game.reduced:
 			b.position.y = 760
 			b.create_tween().tween_property(b, "position:y", at.y, 0.5).set_delay(0.08 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -274,6 +274,102 @@ func map() -> void:
 	name_tag.move_to_front()
 	info.move_to_front()
 	first.grab_focus()
+
+## Best time on the difficulty last played, if there is one.
+func _best(i: int) -> String:
+	var t: float = game.records[game.difficulty].time[i]
+	if t <= 0.0:
+		return ""
+	return "Best (%s) %d:%02d" % [game.rules.title, int(t) / 60, int(t) % 60]
+
+## Four books on a lectern: one for each way of telling the story.
+func choose(picked: Callable, back: Callable) -> void:
+	_clear()
+	var bg := TextureRect.new()
+	bg.texture = load("res://art/covers/back0.webp")
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.05, 0.07, 0.55)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shade)
+	_label("HOW SHALL THE STORY GO?", 52, Vector2(0, 14), 1280, TitleCard.FONTS[0], Color("fff1d6"), 16)
+	var tagline := _label("", 32, Vector2(0, 458), 1280, HAND, Color("ffe6ae"), 10)
+	var lines := _label("", 25, Vector2(140, 500), 1000, HAND, Color("fff1d6"), 8)
+	lines.size.y = 90
+	var books: Array[Button] = []
+	for d in 4:
+		var mode: Difficulty = load("res://difficulty/%d.tres" % d)
+		var at := Vector2(70 + d * 295, 102)
+		var b := Button.new()
+		b.position = at
+		b.size = Vector2(256, 350)
+		b.pivot_offset = b.size / 2
+		for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+		var cover := TextureRect.new()
+		cover.texture = load("res://art/covers/mode%d.webp" % d)
+		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(cover)
+		var marks := Control.new()
+		marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marks.draw.connect(_draw_mode.bind(marks, mode))
+		b.add_child(marks)
+		root.add_child(b)
+		books.append(b)
+		var lift := func(up: bool):
+			var t := b.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			t.tween_property(b, "scale", Vector2.ONE * (1.1 if up else 0.94), 0.25)
+			t.tween_property(b, "position:y", at.y - (16.0 if up else 0.0), 0.25)
+			t.tween_property(b, "rotation", (-0.02 if d % 2 else 0.02) if up else 0.0, 0.25)
+			b.modulate = Color.WHITE if up else Color(0.72, 0.72, 0.78)
+			if up:
+				b.move_to_front()
+				tagline.text = mode.tagline
+				lines.text = mode.lines
+		b.focus_entered.connect(lift.bind(true))
+		b.focus_exited.connect(lift.bind(false))
+		b.mouse_entered.connect(b.grab_focus)
+		b.pressed.connect(func(): game.sound("page"); picked.call(d))
+		b.scale = Vector2.ONE * 0.94
+		b.modulate = Color(0.72, 0.72, 0.78)
+		if not game.reduced:
+			b.position.y = 780
+			b.create_tween().tween_property(b, "position:y", at.y, 0.5).set_delay(0.09 * d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_button("BACK", Vector2(540, 652), back, Vector2(200, 50), "button", 24)
+	books[game.difficulty].grab_focus()
+
+## Title, hearts and the stamps earned in this book.
+func _draw_mode(on: Control, mode: Difficulty) -> void:
+	var font: Font = TitleCard.FONTS[0]
+	var size := 30 if mode.title.length() < 12 else 24
+	var tw := font.get_string_size(mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	on.draw_string_outline(font, Vector2(128 - tw / 2, 52), mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, INK)
+	on.draw_string(font, Vector2(128 - tw / 2, 52), mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("fff1d6"))
+	var heart: Texture2D = game.view.tex("w0/heart1")
+	for i in mode.hearts:
+		on.draw_texture_rect(heart, Rect2(128 - mode.hearts * 19 + i * 38, 296, 36, 36), false)
+	var rec: Dictionary = game.records[mode.index]
+	var n := 0
+	for i in 5:
+		if rec.cleared[i]:
+			n += 1
+	if n > 0:
+		_stamp(on, Vector2(196, 96), "%d/5" % n, Color("d8402c"))
+	if rec.seal:
+		_stamp(on, Vector2(60, 250), "SEAL", Color("c8901c"))
+	if rec.flawless.has(true):
+		_stamp(on, Vector2(196, 250), "PURE", Color("2f8f78"))
+
+func _stamp(on: Control, at: Vector2, text: String, col: Color) -> void:
+	on.draw_set_transform(at, -0.2)
+	on.draw_circle(Vector2.ZERO, 33, Color("f6ecd2"))
+	on.draw_arc(Vector2.ZERO, 33, 0, TAU, 32, col, 5.0, true)
+	on.draw_arc(Vector2.ZERO, 26, 0, TAU, 32, col, 2.0, true)
+	var w := TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	on.draw_string(TITLE, Vector2(-w / 2, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+	on.draw_set_transform(Vector2.ZERO)
 
 ## Progress on a cover: colour pages as stars, a ribbon once delivered.
 func _draw_badge(on: Control, i: int) -> void:
@@ -346,7 +442,7 @@ func _draw_hud() -> void:
 		hud_draw.draw_rect(Rect2(at.x - 214, at.y, 428, 20), frame)
 		for i in n:
 			hud_draw.draw_rect(Rect2(at.x - 210 + i * seg + 2, at.y + 4, seg - 4, 12), fill if i < sim.bhp else Color(0, 0, 0, 0.35))
-	for i in 3:
+	for i in game.rules.hearts:
 		var t: Texture2D = game.view.art("heart%d" % (1 if i < game.hp else 0))
 		hud_draw.draw_texture(t, Vector2(26 + i * 58, 20 + (sin(game.view.clock * 5.0) * 2.0 if game.hp == 1 else 0.0)))
 	hud_draw.draw_texture_rect(game.view.art("drop0"), Rect2(1070, 22, 52, 52), false)
@@ -355,22 +451,19 @@ func _draw_hud() -> void:
 	for i in 3:
 		var t: Texture2D = game.view.art("page")
 		hud_draw.draw_texture_rect(t, Rect2(560 + i * 56, 14, 52, 57), false, Color.WHITE if i < game.pages else Color(0.45, 0.45, 0.5, 0.6))
+	var mode: String = game.rules.title.to_upper()
+	hud_draw.draw_string_outline(HAND, Vector2(30, 112), mode, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, INK)
+	hud_draw.draw_string(HAND, Vector2(30, 112), mode, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, game.rules.colour.lightened(0.3))
 
 func pause() -> void:
 	_clear()
 	_card(Rect2(350, 90, 580, 540))
 	_label("BOOKMARKED", 80, Vector2(350, 130), 580, TITLE)
 	_button("KEEP READING", Vector2(450, 260), game.set_pause.bind(false)).grab_focus()
-	_button("BACK TO LAST POSTBOX", Vector2(450, 340), func():
+	_button("BACK TO LAST CHECKPOINT", Vector2(450, 340), func():
 		game.set_pause(false)
-		if game.view.show:
-			game.view.show.fell()
-		else:
-			game.respawn())
-	if game.view.show:
-		_button("SKIP PROLOGUE", Vector2(450, 420), game.finish_showcase)
-	else:
-		_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
+		game.respawn())
+	_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
 	_button("CHAPTER SELECT", Vector2(450, 500), game.show_map)
 
 func complete() -> void:
@@ -379,7 +472,10 @@ func complete() -> void:
 	_card(Rect2(330, 80, 620, 560))
 	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
 	var secs := int(game.play_time)
-	_label("Time %d:%02d     Ink drops %d/%d\nColour pages %d/3" % [secs / 60, secs % 60, game.drops, game.sim.level.inks.size(), game.pages], 34, Vector2(330, 230), 620).size.y = 110
+	var found: int = game.pages
+	_label("Time %d:%02d     Ink drops %d\nColour pages %d/3     %s" % [secs / 60, secs % 60, game.drops, found, game.rules.title], 34, Vector2(330, 222), 620).size.y = 110
+	if not game.new_stamps.is_empty():
+		_label("New stamp: " + ", ".join(game.new_stamps), 28, Vector2(330, 322), 620, TITLE, Color("a8321f"))
 	if game.world == 0:
 		var frames := Flipbook.courier()
 		var pic := TextureRect.new()
@@ -394,5 +490,5 @@ func complete() -> void:
 	if last:
 		_button("CHAPTER SELECT", Vector2(450, 540), game.show_map).grab_focus()
 	else:
-		_button("NEXT CHAPTER", Vector2(450, 500), game.play.bind(game.world + 1)).grab_focus()
+		_button("NEXT CHAPTER", Vector2(450, 500), game.choose_difficulty.bind(game.play.bind(game.world + 1), game.show_map)).grab_focus()
 		_button("CHAPTER SELECT", Vector2(450, 572), game.show_map, Vector2(380, 56), "button", 26)

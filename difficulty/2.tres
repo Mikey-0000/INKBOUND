@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Difficulty" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/difficulty.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+index = 2
+title = "Inkstorm"
+tagline = "The page fights back."
+lines = "Two hearts
+Chargers, hoppers, spitters
+Thorns and tighter boughs
+The King throws acorns"
+colour = Color(0.706, 0.329, 0.184, 1)
+hearts = 2
+coyote = 0.08
+buffer = 0.1
+ledge_grace = 5.0
+restart_page = true
+boss_leaps = 2
+boss_dizzy = 1.7
+boss_wave = 370.0
+boss_acorns = 2
+boss_echo = false

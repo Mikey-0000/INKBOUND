@@ -19,6 +19,9 @@ const ARENA := 1280.0
 const CEILING := 70.0
 
 var level: Dictionary
+var rules: Difficulty          ## only Chapter One reads these; other chapters play as written
+static var _plain := Difficulty.new()   # the defaults are Adventure
+var switches := 0              ## bit per paint lantern that has been lit
 var solids: Array[Rect2] = []
 var hazards: Array[Rect2] = []
 
@@ -59,7 +62,7 @@ var bsx := 0.0
 var bsy := 0.0
 var shots: Array = []  ## [x, y, vx, vy, kind]; kind 0 = floor shockwave, 1 = thrown thing
 
-const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait", "bhp", "bx", "by", "bvy", "bmode", "btime", "bn", "bsurf", "bsx", "bsy", "shots"]
+const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait", "bhp", "bx", "by", "bvy", "bmode", "btime", "bn", "bsurf", "bsx", "bsy", "shots", "switches"]
 
 func load_level(data: Dictionary) -> void:
 	level = data
@@ -71,6 +74,7 @@ func load_level(data: Dictionary) -> void:
 		hazards.append(Rect2(r[0], r[1], r[2], r[3]))
 	t = 0.0
 	dead_mask = 0
+	switches = 0
 	bhp = int(data.boss.hp) if data.has("boss") else 0
 	spawn(Vector2(data.spawn[0], data.spawn[1]))
 
@@ -99,6 +103,12 @@ func spawn(at: Vector2) -> void:
 	if level.has("boss") and bhp > 0:
 		_reset_boss()
 
+## The difficulty that applies here.
+func rule() -> Difficulty:
+	if rules != null and level.has("grove"):
+		return rules
+	return _plain
+
 func save_state() -> Array:
 	var a := []
 	for k in STATE:
@@ -122,12 +132,49 @@ func mover_rect(i: int, at: float) -> Rect2:
 		p = Vector2(m.a[0], m.a[1]).lerp(Vector2(m.b[0], m.b[1]), 0.5 - 0.5 * cos(u * TAU))
 	return Rect2(p.x - m.w / 2.0, p.y, m.w, 26)
 
+func ledge_on(l: Dictionary, at: float) -> bool:
+	if l.has("sw") and not switches & (1 << int(l.sw)):
+		return false
+	if l.has("cycle"):
+		return fposmod(at / l.cycle[0] + l.cycle[2], 1.0) < l.cycle[1]
+	return true
+
+func ledge_height(p: Array, at_x: float) -> float:
+	for i in range(1, p.size()):
+		if at_x <= p[i][0] or i == p.size() - 1:
+			return lerpf(p[i - 1][1], p[i][1], clampf((at_x - p[i - 1][0]) / (p[i][0] - p[i - 1][0]), 0.0, 1.0))
+	return p[0][1]
+
+## Where a charger or spitter is in its repeating act, 0..1.
+func act(i: int, at: float) -> float:
+	var e: Dictionary = level.enemies[i]
+	return fposmod(at / e.period + e.get("phase", 0.0), 1.0)
+
+## The spore a spitter has in the air, or an empty array.
+func spore(i: int, at: float) -> Array:
+	var e: Dictionary = level.enemies[i]
+	var since: float = (act(i, at) - 0.6) * e.period
+	if since < 0.0 or since > 1.15:
+		return []
+	return [e.x + e.aim * (18.0 + 210.0 * since), e.y - 40.0 - 330.0 * since + 380.0 * since * since]
+
 func enemy_pos(i: int, at: float) -> Vector2:
 	var e: Dictionary = level.enemies[i]
+	if e.type == "spitter":
+		return Vector2(e.x, e.y)
+	if e.type == "charger":   # waits, winds up, lunges to the other end
+		var u := act(i, at) * 2.0
+		var back := u >= 1.0
+		var k := smoothstep(0.6, 1.0, fposmod(u, 1.0))
+		return Vector2(e.x + lerpf(-e.range, e.range, 1.0 - k if back else k), e.y)
 	var span: float = e.range * 2.0
 	var d: float = fposmod(at * e.speed, span * 2.0) if span > 0.0 else 0.0
 	var off: float = (d if d < span else span * 2.0 - d) - e.range
 	var bob: float = sin(at * 3.0 + i) * 26.0 if e.type == "flyer" else 0.0
+	if e.type == "hopper":
+		var u := fposmod(at / e.period, 1.0)
+		if u > 0.55:
+			bob = -sin((u - 0.55) / 0.45 * PI) * 96.0
 	return Vector2(e.x + off, e.y + bob)
 
 func enemy_facing(i: int, at: float) -> float:
@@ -135,6 +182,8 @@ func enemy_facing(i: int, at: float) -> float:
 
 func enemy_rect(i: int, at: float) -> Rect2:
 	var p := enemy_pos(i, at)
+	if level.enemies[i].type == "spitter":
+		return Rect2(p.x - 22, p.y - 46, 44, 46)
 	if level.enemies[i].type == "flyer":
 		return Rect2(p.x - 24, p.y - 18, 48, 36)
 	return Rect2(p.x - 25, p.y - 40, 50, 40)
@@ -163,13 +212,13 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 	invuln -= DT
 	buffer -= DT
 	if pressed:
-		buffer = 0.12
+		buffer = rule().buffer
 	if lock > 0.0:
 		ax = 0.0
 	elif ax != 0.0:
 		face = signf(ax)
 	if grounded:
-		coyote = 0.10
+		coyote = rule().coyote
 		dash_ready = true
 		flip_ready = true
 	else:
@@ -253,6 +302,22 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 				grounded = true
 			vy = 0.0
 	ride = -1
+	if level.has("ledges") and g > 0.0 and vy >= 0.0:
+		# one-way boughs and slopes: feet find the highest surface they have crossed
+		var snap := 12.0 if was_grounded else 0.0
+		var grace := HW * 0.5 + rule().ledge_grace
+		var best := 1e9
+		for l: Dictionary in level.ledges:
+			var p: Array = l.p
+			if x + grace < p[0][0] or x - grace > p[-1][0] or not ledge_on(l, t):
+				continue
+			var sy := ledge_height(p, x)
+			if prev_bottom <= ledge_height(p, x - vx * DT) + 7.0 and y + HH >= sy - snap:
+				best = minf(best, sy)
+		if best < 1e9:
+			y = best - HH
+			vy = 0.0
+			grounded = true
 	if g > 0.0 and vy >= 0.0:
 		for i in level.movers.size():
 			var r := mover_rect(i, t)
@@ -273,9 +338,18 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 	if grounded and not was_grounded:
 		events.append("land")
 	# dangers
-	if y > 820.0 or y < -110.0:
+	if y > float(level.get("height", 720)) + 100.0 or y < -110.0:
 		return "fall"
 	var me := body().grow(-3)
+	for s: Array in level.get("switches", []):
+		if not switches & (1 << int(s[2])) and Vector2(x - s[0], y - s[1]).length() < 46.0:
+			switches |= 1 << int(s[2])
+			events.append("switch")
+	for i in level.enemies.size():
+		if level.enemies[i].type == "spitter" and not dead_mask & (1 << i) and invuln <= 0.0:
+			var at := spore(i, t)
+			if at and Rect2(at[0] - 10, at[1] - 10, 20, 20).intersects(me):
+				_hurt()
 	for h in hazards:
 		if h.intersects(me):
 			return "fall"
@@ -357,9 +431,9 @@ func _far_side() -> float:
 	var a: float = level.boss.arena
 	return a + (220.0 if bx > a + ARENA / 2.0 else 1060.0)
 
-func _waves() -> void:
-	shots.append([bx - 90.0, level.boss.floor, -340.0, 0.0, 0])
-	shots.append([bx + 90.0, level.boss.floor, 340.0, 0.0, 0])
+func _waves(speed := 340.0) -> void:
+	shots.append([bx - 90.0, level.boss.floor, -speed, 0.0, 0])
+	shots.append([bx + 90.0, level.boss.floor, speed, 0.0, 0])
 	events.append("slam")
 
 ## True once per attack, when btime passes `at`.
@@ -396,6 +470,9 @@ func _step_boss() -> void:
 	else:
 		match type:
 			0:  # giant acorn: leaps, slams, gets dizzy
+				var r := rule()
+				if bmode == "aim" and r.boss_echo and bn > 0 and _beat(0.34, rate):
+					_waves(r.boss_wave * 0.8)
 				if bmode == "aim" and btime >= 0.7:
 					_mode("leap")
 					bvy = near   # landing spot
@@ -405,10 +482,12 @@ func _step_boss() -> void:
 					by = fy - sin(u * PI) * 300.0
 					if u >= 1.0:
 						by = fy
-						_waves()
+						_waves(r.boss_wave)
+						for k in r.boss_acorns:     # knocked loose from the roots above
+							shots.append([a + 140.0 + fposmod(bx - a + 260.0 + k * 370.0, 1000.0), -40.0 - k * 130.0, 0.0, 330.0, 1])
 						bn += 1
-						_mode("open" if bn % 2 == 0 else "aim")
-				elif bmode == "open" and btime >= 2.0:
+						_mode("open" if bn % r.boss_leaps == 0 else "aim")
+				elif bmode == "open" and btime >= r.boss_dizzy:
 					_mode("aim")
 			1:  # tome: rains pages, swoops, rests on the floor
 				if bmode == "hover":
@@ -557,6 +636,6 @@ func _step_shots(a: float) -> void:
 		if bhp > 0 and hit.intersects(me) and dash <= 0.0:
 			_hurt()
 			continue
-		if s[0] > a - 40.0 and s[0] < a + ARENA + 40.0 and s[1] > -60.0 and s[1] < level.boss.floor + 4.0:
+		if s[0] > a - 40.0 and s[0] < a + ARENA + 40.0 and s[1] > -440.0 and s[1] < level.boss.floor + 4.0:
 			keep.append(s)
 	shots = keep

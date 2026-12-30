@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Difficulty" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/difficulty.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+index = 3
+title = "The Final Draft"
+tagline = "Not one smudge."
+lines = "One heart
+Smallest boughs, fewest lanterns
+Ambushes and crossfire
+The King's full temper"
+colour = Color(0.431, 0.227, 0.478, 1)
+hearts = 1
+coyote = 0.06
+buffer = 0.08
+ledge_grace = 3.0
+restart_page = false
+boss_leaps = 3
+boss_dizzy = 1.5
+boss_wave = 400.0
+boss_acorns = 3
+boss_echo = true

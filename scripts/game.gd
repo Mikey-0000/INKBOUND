@@ -2,7 +2,7 @@ extends Node2D
 ## Menus, saving, level flow and audio. LevelView draws the world.
 
 const SAVE := "user://inkbound.cfg"
-const NAMES := ["The Inkwood", "The Moonlit Keep", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
+const NAMES := ["The Forgotten Inkwood", "The Moonlit Keep", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
 const BLURB := ["Stomp and ride", "Cape glide", "Wall jump + dash", "Flip gravity", "The great escape"]
 
 var sim := Sim.new()
@@ -20,6 +20,14 @@ var play_time := 0.0
 var reduced := false
 var best_pages := [0, 0, 0, 0, 0]
 var cleared := [false, false, false, false, false]
+var difficulty := 1       ## 0 Storybook, 1 Adventure, 2 Inkstorm, 3 The Final Draft
+var rules: Difficulty
+var records: Array = []   ## per difficulty: completion, best times and stamps
+var got_seal := false
+var deaths := 0           ## hearts lost this chapter, for the flawless stamp
+var new_stamps: Array = []
+var locked := false       ## the comic panel is still on screen
+var _page_wait := 0.0
 var _music: AudioStreamPlayer
 var _sfx: Array[AudioStreamPlayer] = []
 var _next_sfx := 0
@@ -42,6 +50,9 @@ func _ready() -> void:
 		best_pages = cfg.get_value("p", "pages", best_pages)
 		cleared = cfg.get_value("p", "cleared", cleared)
 		reduced = cfg.get_value("p", "reduced", false)
+		difficulty = clampi(cfg.get_value("p", "difficulty", 1), 0, 3)
+	_load_records(cfg)
+	set_difficulty(difficulty)
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -8
 	add_child(_music)
@@ -83,7 +94,38 @@ func save() -> void:
 	cfg.set_value("p", "pages", best_pages)
 	cfg.set_value("p", "cleared", cleared)
 	cfg.set_value("p", "reduced", reduced)
+	cfg.set_value("p", "difficulty", difficulty)
+	for d in 4:
+		for key: String in records[d]:
+			cfg.set_value("r%d" % d, key, records[d][key])
 	cfg.save(SAVE)
+
+static func blank_record() -> Dictionary:
+	return {"cleared": [false, false, false, false, false], "pages": [0, 0, 0, 0, 0], "time": [0.0, 0.0, 0.0, 0.0, 0.0], "flawless": [false, false, false, false, false], "seal": false}
+
+## A save from before difficulties existed was played on what is now Adventure.
+func _load_records(cfg: ConfigFile) -> void:
+	records = [blank_record(), blank_record(), blank_record(), blank_record()]
+	for d in 4:
+		for key: String in records[d]:
+			if cfg.has_section_key("r%d" % d, key):
+				records[d][key] = cfg.get_value("r%d" % d, key)
+	if not cfg.has_section("r1") and not cfg.has_section_key("p", "difficulty"):
+		records[1].cleared = cleared.duplicate()
+		records[1].pages = best_pages.duplicate()
+
+func set_difficulty(d: int) -> void:
+	difficulty = clampi(d, 0, 3)
+	rules = load("res://difficulty/%d.tres" % difficulty)
+	sim.rules = rules
+
+## Stamps for finishing chapter one on the two hard settings change the courier's trail.
+func trail_colour() -> Color:
+	if records[3].cleared[0]:
+		return Color("ff7ad9")
+	if records[2].cleared[0]:
+		return Color("ffd23a")
+	return Color(0, 0, 0, 0)
 
 func music(track: String) -> void:
 	var s: AudioStreamOggVorbis = load("res://audio/%s.ogg" % track)
@@ -98,52 +140,55 @@ func sound(sfx: String) -> void:
 	p.stream = load("res://audio/%s.ogg" % sfx)
 	p.play()
 
-## The prologue: a comic panel, then the showcase stretch of The Inkwood.
-func play_showcase() -> void:
+## Choose how the story should be told, then carry on with `after`.
+func choose_difficulty(after: Callable, back: Callable) -> void:
 	ui.page.turn()
 	sound("turn")
 	get_tree().paused = false
-	world = 0
-	load_level("show")
-	state = "play"
-	music("w0")
-	ui.hud()
-	view.show = Showcase.new(self)
-	view.hide_hero = true
-	view.show.locked = true
-	view.show.scene = "panel"
-	var panel := PanelBreak.new()
-	panel.game = self
-	add_child(panel)
-	panel.finished.connect(func():
-		if view.show:
-			view.hide_hero = false
-			view.courier.event("land")
-			view.burst("slam_small")
-			view.show.reveal(), CONNECT_DEFERRED)
-
-func finish_showcase() -> void:
-	play(0)
-
-func _drop_showcase() -> void:
-	if view.show:
-		view.show.close()
-		view.show = null
-	for c in get_children():
-		if c is PanelBreak:
-			c.queue_free()
+	state = "choose"
+	ui.choose(func(d: int):
+		set_difficulty(d)
+		save()
+		after.call(), back)
 
 func begin_story() -> void:
+	choose_difficulty(_tell_intro, show_title)
+
+func _tell_intro() -> void:
 	ui.page.turn()
 	sound("turn")
 	state = "intro"
 	music("menu")
-	ui.show_intro(play_showcase)
+	ui.show_intro(_break_out)
+
+## The comic panel the courier bursts out of, straight into Page 1.
+func _break_out() -> void:
+	play(0, false)
+	locked = true
+	view.hide_hero = true
+	view.director.skip()
+	view.snap_camera()
+	var panel := PanelBreak.new()
+	panel.game = self
+	add_child(panel)
+	panel.finished.connect(func():
+		locked = false
+		view.hide_hero = false
+		view.courier.event("land")
+		ui.banner(sim.level.name, sim.level.subtitle)
+		_opening_shot(), CONNECT_DEFERRED)
+
+func _drop_panel() -> void:
+	locked = false
+	for c in get_children():
+		if c is PanelBreak:
+			c.queue_free()
 
 func show_title() -> void:
 	get_tree().paused = false
 	state = "title"
-	load_world(0)
+	load_level("grove_1")
+	world = 0
 	music("menu")
 	ui.title()
 
@@ -164,25 +209,28 @@ func show_room() -> void:
 
 func load_world(w: int) -> void:
 	world = w
-	load_level("w%d" % w)
-
-func load_level(id: String) -> void:
-	_drop_showcase()
-	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s.json" % id)))
-	hp = 3
 	drops = 0
 	pages = 0
-	taken = {}
 	play_time = 0.0
+	deaths = 0
+	got_seal = false
+	load_level("grove_%d" % difficulty if w == 0 else "w%d" % w)
+
+func load_level(id: String) -> void:
+	_drop_panel()
+	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s.json" % id)))
+	hp = rules.hearts
+	taken = {}
 	check = Vector2(sim.level.spawn[0], sim.level.spawn[1])
 	check_index = -1
 	_respawn_wait = 0.0
+	_page_wait = 0.0
 	freeze = 0
 	slow = 0.0
 	_finish = 0.0
 	view.build()
 
-func play(w: int) -> void:
+func play(w: int, announce := true) -> void:
 	ui.page.turn()
 	sound("turn")
 	get_tree().paused = false
@@ -190,14 +238,18 @@ func play(w: int) -> void:
 	state = "play"
 	music("w%d" % w)
 	ui.hud()
-	ui.banner(NAMES[w], sim.level.subtitle)
-	_opening_shot()
+	if announce:
+		ui.banner(sim.level.get("name", NAMES[w]), sim.level.subtitle)
+		_opening_shot()
 
 ## A short look ahead down the path before settling on the courier.
 func _opening_shot() -> void:
 	if reduced:
 		return
-	view.director.play([[0.0, 1900.0, 420.0, 1.16], [1.1, 1750.0, 430.0, 1.13], [2.8, 640.0, 360.0, 1.0]])
+	if sim.level.get("grove", 0) == 1:     # down from the canopy to the doorstep
+		view.director.play([[0.0, 4640.0, 560.0, 1.12], [1.0, 4200.0, 640.0, 1.08], [3.0, 640.0, 1080.0, 1.0]])
+	elif not sim.level.has("grove"):
+		view.director.play([[0.0, 1900.0, 420.0, 1.16], [1.1, 1750.0, 430.0, 1.13], [2.8, 640.0, 360.0, 1.0]])
 
 func toggle_reduced() -> void:
 	reduced = not reduced
@@ -218,7 +270,7 @@ func respawn() -> void:
 		music("w%d" % world)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state != "play" or (view.show and view.hide_hero and view.show.scene == "panel"):
+	if state != "play" or locked:
 		return
 	if view.director.cinematic() and (event.is_action_pressed("jump") or event.is_action_pressed("left") or event.is_action_pressed("right")):
 		view.director.skip()
@@ -234,7 +286,7 @@ func _physics_process(_delta: float) -> void:
 		_finish -= Sim.DT
 		if _finish <= 0.0 and state == "done":
 			ui.complete()
-	if get_tree().paused or state != "play":
+	if get_tree().paused or state != "play" or locked:
 		_dash = false
 		_flip = false
 		return
@@ -247,32 +299,36 @@ func _physics_process(_delta: float) -> void:
 		if _tick % 3 != 0:
 			return
 	play_time += Sim.DT
+	if _page_wait > 0.0:
+		_page_wait -= Sim.DT
+		if _page_wait <= 0.0:
+			_next_page()
+		return
 	if _respawn_wait > 0.0:
 		_respawn_wait -= Sim.DT
 		if _respawn_wait <= 0.0:
-			if hp <= 0:
-				hp = 3
-			respawn()
+			if hp <= 0 and rules.restart_page and sim.level.has("grove"):
+				_restart_page()
+			else:
+				if hp <= 0:
+					hp = rules.hearts
+				respawn()
 		return
-	var died := ""
-	if view.show and view.show.step():
-		sim.events.clear()      # a scripted moment is moving him
-	else:
-		var dead_before := sim.dead_mask
-		died = sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
-		if sim.dead_mask != dead_before:
-			view.squash_enemies(dead_before)
+	var dead_before := sim.dead_mask
+	var died := sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
+	if sim.dead_mask != dead_before:
+		view.squash_enemies(dead_before)
 	_dash = false
 	_flip = false
 	for e in sim.events:
-		sound(e)
+		sound("post" if e == "switch" else e)
 		view.burst(e)
 		if not reduced:
 			freeze = maxi(freeze, STOP.get(e, 0))
 		if e == "boss_down":
 			ui.restore_from((sim.boss_rect().get_center() - Vector2(view.cam, 0)))
 		if e == "boss_start":
-			hp = 3
+			hp = rules.hearts
 			music("boss")
 			ui.banner(BOSS_NAMES[world], BOSS_TIPS[world], true)
 		elif e == "boss_down":
@@ -280,14 +336,13 @@ func _physics_process(_delta: float) -> void:
 			music("w%d" % world)
 		if e == "hurt":
 			hp -= 1
+			deaths += 1
 			if hp <= 0:
 				died = "hurt"
-	if died != "" and view.show:
-		view.show.fell()
-		return
 	if died != "":
 		if died == "fall":
 			hp -= 1
+			deaths += 1
 			sound("hurt")
 		_respawn_wait = 0.55
 		view.die()
@@ -307,7 +362,7 @@ func _collect() -> void:
 		if not taken.has("p%d" % i) and me.distance_to(Vector2(lv.pages[i][0], lv.pages[i][1])) < 48:
 			taken["p%d" % i] = true
 			pages += 1
-			hp = mini(3, hp + 1)
+			hp = mini(rules.hearts, hp + 1)
 			sound("page")
 			view.sparkle(Vector2(lv.pages[i][0], lv.pages[i][1]), Color("ff6a4a"))
 	for i in lv.checkpoints.size():
@@ -317,14 +372,64 @@ func _collect() -> void:
 			check = c
 			sound("post")
 			view.sparkle(c + Vector2(0, -60), Color("fff1a0"))
+	if not got_seal and not lv.get("seal", []).is_empty() and me.distance_to(Vector2(lv.seal[0], lv.seal[1])) < 46:
+		got_seal = true
+		sound("page")
+		view.sparkle(Vector2(lv.seal[0], lv.seal[1]), Color("ffd23a"))
+		view.fx.say("GOLDEN SEAL!", Vector2(sim.x, sim.y - 80), 40, Color("ffd23a"))
 	var door := Vector2(lv.door[0], lv.door[1] - 50)
 	if sim.bhp <= 0 and me.distance_to(door) < 55:
-		state = "done"
-		sound("win")
-		cleared[world] = true
-		best_pages[world] = maxi(best_pages[world], pages)
-		save()
-		view.fx.say("DELIVERED!", Vector2(sim.x, sim.y - 90), 56, Color("ffd23a"))
-		for i in 10:
-			view.fx.add("twinkle", Vector2(sim.x, sim.y - 20), 1.0, Color("ffd23a"), Vector2.from_angle(i * TAU / 10.0) * 420.0, 0.0, 1.0, 7.0)
-		_finish = 1.8
+		if sim.level.get("grove", 0) == 1:
+			sound("turn")
+			ui.page.turn()
+			_page_wait = 0.25
+			return
+		_finish_chapter()
+
+func _next_page() -> void:
+	var keep := taken
+	load_level("gate")
+	taken = {}
+	for k: String in keep:       # pages already found stay found
+		if k.begins_with("p"):
+			taken["was_" + k] = true
+	ui.banner(sim.level.name, sim.level.subtitle)
+	ui.reveal()
+
+## Inkstorm: losing every heart sends you back to the top of the page.
+func _restart_page() -> void:
+	var id := "gate" if sim.level.grove == 2 else "grove_%d" % difficulty
+	if id != "gate":
+		drops = 0
+		pages = 0
+		got_seal = false
+	load_level(id)
+	ui.reveal()
+	music("w0")
+	ui.banner("Once more", "Inkstorm: the page begins again.")
+
+func _finish_chapter() -> void:
+	state = "done"
+	sound("win")
+	var rec: Dictionary = records[difficulty]
+	var w := world
+	new_stamps = []
+	if not rec.cleared[w]:
+		new_stamps.append("COMPLETED")
+	if deaths == 0 and not rec.flawless[w]:
+		new_stamps.append("FLAWLESS")
+		rec.flawless[w] = true
+	if got_seal and not rec.seal:
+		new_stamps.append("GOLDEN SEAL")
+		rec.seal = true
+	if rec.time[w] == 0.0 or play_time < rec.time[w]:
+		rec.time[w] = play_time
+	rec.cleared[w] = true
+	rec.pages[w] = maxi(rec.pages[w], pages)
+	cleared[w] = true
+	best_pages[w] = maxi(best_pages[w], pages)
+	save()
+	view.fx.say("DELIVERED!", Vector2(sim.x, sim.y - 90), 56, Color("ffd23a"))
+	for i in 10:
+		view.fx.add("twinkle", Vector2(sim.x, sim.y - 20), 1.0, Color("ffd23a"), Vector2.from_angle(i * TAU / 10.0) * 420.0, 0.0, 1.0, 7.0)
+	_finish = 1.8

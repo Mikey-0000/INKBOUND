@@ -1,7 +1,6 @@
 """Level layouts. Writes levels/w*.json and paints every platform to match."""
 import importlib, json, math, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "styles"))
-import inkwood_set
 
 FLOOR = 600
 
@@ -42,24 +41,6 @@ def arena(l, hp=3):
     l.d['door'] = [a + 1150, fy]
     l.d['width'] = a + 1280
     return l.d
-
-def inkwood():
-    l = L(0, 'The Inkwood', 'Stomp the grumps. Ride the clouds.', {})
-    l.hint(0, 'A / D to run, Space to jump. Land on grumps to squash them.')
-    l.ground(0, 900); l.walker(620, 140); l.block(330, 490, 150); l.inks(350, 460, 440, 4)
-    l.ground(1040, 1600); l.inks(900, 1040, 500, 3, 60); l.thorns(1260, 90); l.walker(1490, 90)
-    l.block(1180, 480, 110); l.block(1360, 370, 130); l.page(1425, 310)
-    l.ground(1760, 2300); l.post(1810); l.hint(1780, 'Red mushrooms fling you up high.')
-    l.bounce(2040); l.block(2150, 350, 150, 430); l.inks(2040, 2040, 300, 1); l.inks(2170, 2280, 300, 4)
-    l.ground(2300, 2560); l.walker(2440, 90)
-    l.hint(2400, 'Catch a ride on the sleepy cloud.')
-    l.slide(2660, 600, 3260, 600, 200, 7.0); l.inks(2750, 3200, 520, 6, 50)
-    l.ground(3360, 3900); l.post(3420); l.walker(3640, 160); l.flyer(3800, 430, 90)
-    l.slide(4000, 560, 4000, 330, 170, 5.0); l.block(4140, 340, 220); l.page(4250, 270); l.inks(4160, 4340, 300, 4)
-    l.slide(4480, 420, 4760, 420, 150, 4.5); l.ground(4880, 5500); l.thorns(5060, 100); l.walker(5260, 100, speed=100)
-    l.bounce(5420); l.block(5520, 340, 160, 440); l.page(5420, 190); l.inks(5420, 5420, 260, 1)
-    l.ground(5680, 6250); l.door(6050)
-    return arena(l)
 
 def floorboards():
     l = L(1, 'The Moonlit Keep', 'Spread your cape to glide.', dict(glide=True))
@@ -124,15 +105,12 @@ def clockwork():
     return arena(l, 4)
 
 def build(root):
-    for i, d in enumerate([f() for f in (inkwood, floorboards, afterhours, dreamwalker, clockwork)]):
+    for i, d in enumerate([f() for f in (floorboards, afterhours, dreamwalker, clockwork)], 1):   # chapter 1 is tools/grove.py
         style = importlib.import_module(f'w{i}')
         out = f'{root}/art/w{i}'
         os.makedirs(out, exist_ok=True)
         for n, (x, y, w, h) in enumerate(d['solids']):
-            if i == 0:  # organic painted ground; see styles/inkwood_set.py
-                inkwood_set.ground(w, h, False, n * 7 + 3).save(f'{out}/s{n}.webp', quality=92, method=4)
-            else:
-                style.block(w, h, y <= 0, i * 100 + n).save(f'{out}/s{n}.webp', quality=90, method=4)
+            style.block(w, h, y <= 0, i * 100 + n).save(f'{out}/s{n}.webp', quality=90, method=4)
         for n, (x, y, w, h) in enumerate(d['hazards']):
             style.hazard(w, y == 70).save(f'{out}/h{n}.png')
         for n, m in enumerate(d['movers']):

@@ -4,15 +4,16 @@ extends Node2D
 
 var game
 var cam := 0.0
+var cam_y := 0.0
+var grove: GroveView
+var restored := 0.0              ## seconds since the paint lantern was lit
 var director := CameraDirector.new()
 var hero := HeroAnim.new()      ## chapters 2-5
 var courier := CourierAnim.new() ## The Inkwood's full animation library
-var show: Showcase               ## set while the prologue is playing
 var squashed: Array = []         ## [position, age] of stomped acorns
 var bounced := {}                ## bouncer index -> seconds since used
 var hide_hero := false
 var fx: Fx
-var wood: InkwoodScene
 var clock := 0.0
 var parts: Array = []
 var motes: Array = []
@@ -52,7 +53,7 @@ func art(n: String) -> Texture2D:
 
 func _ready() -> void:
 	fx = Fx.new(self)
-	wood = InkwoodScene.new(self)
+	grove = GroveView.new(self)
 	_add = Node2D.new()
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -82,8 +83,9 @@ func build() -> void:
 	squashed.clear()
 	bounced.clear()
 	hide_hero = false
-	if game.sim.level.world == 0:
-		wood.build(game.sim.level)
+	restored = 0.0
+	if game.sim.level.has("grove"):
+		grove.build(game.sim.level)
 	snap_camera()
 
 func snap_camera() -> void:
@@ -91,6 +93,7 @@ func snap_camera() -> void:
 	director.snap(game.sim)
 	director.apply(self)
 	cam = director.x
+	cam_y = director.y
 	hero.reset()
 	courier.reset()
 
@@ -99,7 +102,8 @@ func _process(delta: float) -> void:
 	var sim: Sim = game.sim
 	var w: int = sim.level.world
 	if game.state == "title" or game.state == "map":
-		cam = fposmod(clock * 30.0, float(sim.level.width) - 1280.0)
+		cam = pingpong(clock * 34.0, float(sim.level.width) - 1280.0)
+		cam_y = float(sim.level.get("height", 720)) - 720.0 - 60.0 * (0.5 + 0.5 * sin(clock * 0.2))
 		scale = Vector2.ONE
 		position = Vector2.ZERO
 	else:
@@ -107,6 +111,7 @@ func _process(delta: float) -> void:
 			director.update(delta, sim, game.state == "done", game.reduced)
 		director.apply(self)
 		cam = director.x
+		cam_y = director.y
 		var ax := Input.get_axis("left", "right") if game.state == "play" else 0.0
 		if w == 0:
 			courier.update(delta, sim, game.state == "done", ax)
@@ -116,8 +121,10 @@ func _process(delta: float) -> void:
 	flash = move_toward(flash, 0.0, delta * 3.0)
 	pop = move_toward(pop, 0.0, delta * 2.0)
 	fx.update(delta)
-	if w == 0:
-		wood.update(delta, sim, game.reduced)
+	if sim.level.has("grove"):
+		grove.update(delta, sim)
+		if sim.switches != 0:
+			restored += delta
 	_step -= delta
 	if game.state == "play" and not dead and sim.grounded and absf(sim.vx) > 200.0 and _step <= 0.0:
 		_step = 0.17
@@ -137,6 +144,9 @@ func _process(delta: float) -> void:
 	for t in trail:
 		t[4] -= delta
 	trail = trail.filter(func(t): return t[4] > 0.0)
+	var reward: Color = game.trail_colour()
+	if reward.a > 0.0 and game.state == "play" and not game.reduced and absf(sim.vx) > 60.0 and randf() < delta * 22.0:
+		_puff(Vector2(sim.x - sim.face * 16.0, sim.y + randf_range(-20, 20)), reward, 1, 40.0, -30.0, 5.0)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if w == 1 else CanvasItem.TEXTURE_FILTER_LINEAR
 	queue_redraw()
 	_add.queue_redraw()
@@ -209,8 +219,11 @@ func burst(kind: String) -> void:
 				pop = 1.0
 				for i in 12:
 					fx.add("twinkle", at + Vector2.from_angle(i * TAU / 12.0) * 120.0, 1.2, ACCENT[w], Vector2.from_angle(i * TAU / 12.0) * 500.0, 0.0, 1.0, 7.0)
-	if w == 0:
-		wood.react(kind, mid)
+	if kind == "switch":
+		restored = 0.0
+		fx.say("PAINTED!", mid + Vector2(-60, -90), 48, ACCENT[w])
+		for i in 8:
+			fx.add("twinkle", mid + Vector2(0, -40), 1.0, ACCENT[w], Vector2.from_angle(i * TAU / 8.0) * 360.0, 0.0, 1.0, 7.0)
 
 ## Leave a flattened acorn where one was just stomped.
 func squash_enemies(before: int) -> void:
@@ -221,11 +234,9 @@ func squash_enemies(before: int) -> void:
 
 func die() -> void:
 	dead = true
-	var at := Vector2(game.sim.x, clampf(game.sim.y, 20, 690))
-	fx.add("splash", at, 1.6, DUST[game.sim.level.world])
+	var at := Vector2(game.sim.x, clampf(game.sim.y, cam_y + 20.0, cam_y + 690.0))
+	fx.add("splash", at, 1.6, Color("cdf3ea") if game.sim.level.has("grove") else DUST[game.sim.level.world])
 	fx.add("impact", at, 1.0, PAPER[game.sim.level.world])
-	if game.sim.level.world == 0:
-		wood.react("die", at)
 
 func layer(n: String, factor: float, dy := 0.0, a := 1.0) -> void:
 	var t := art(n)
@@ -248,46 +259,48 @@ func _draw() -> void:
 	var lv := sim.level
 	var w: int = lv.world
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * director.shake
-	if w == 0:
-		wood.draw_back(game.reduced)
+	var view_at := Vector2(cam, cam_y)
+	if lv.has("grove"):
+		grove.draw_back(view_at, game.reduced)
 	else:
 		draw_texture(art("sky"), Vector2.ZERO)
 		layer("far", 0.15)
 		_draw_scenery(w)
 		layer("mid", 0.45, 0.0)
-	var o := Vector2(-cam, 0) + jitter
+	var o := -view_at + jitter
 	if w == 1:
 		o = (o / 3.0).floor() * 3.0
-	var vis := Rect2(cam - 200, -200, 1680, 1200)
-	if w == 0:
-		wood.draw_ground(o, game.reduced)
-	# goal, checkpoints
-	var door := Vector2(lv.door[0], lv.door[1])
-	if sim.bhp <= 0 and not show:
-		_sprite(art("door"), door + o + Vector2(0, 4), Vector2(1.0 + pop * 0.3, 1.0 - pop * 0.5))
-	for i in lv.checkpoints.size():
-		_sprite(art("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
-	for i in lv.solids.size():
-		var r: Array = lv.solids[i]
-		if vis.intersects(Rect2(r[0], r[1], r[2], r[3])):
-			var pad := 24 if w == 0 else 16
-			draw_texture(tex("%s/s%d" % [lv.get("artdir", "w%d" % w), i]), Vector2(r[0] - pad, r[1] - pad) + o)
-	for i in lv.hazards.size():
-		var r: Array = lv.hazards[i]
-		draw_texture(art("h%d" % i), Vector2(r[0] - 8, r[1] - 8) + o)
-	for i in lv.movers.size():
-		var r := sim.mover_rect(i, sim.t)
-		if lv.movers[i].path == "circle":
-			var c := Vector2(lv.movers[i].a[0], lv.movers[i].a[1]) + o
-			draw_arc(c, lv.movers[i].r, 0, TAU, 48, Color(0.05, 0.03, 0.05, 0.45), 5)
-			draw_circle(c, 14, Color("140d14"))
-		draw_texture(art("m%d" % i), r.position + o - Vector2(20, 8))
+	var vis := Rect2(cam - 200, cam_y - 200, 1680, 1200)
+	if lv.has("grove"):
+		grove.draw_world(o, view_at, game.reduced)
+	else:
+		# goal, checkpoints
+		var door := Vector2(lv.door[0], lv.door[1])
+		if sim.bhp <= 0:
+			_sprite(art("door"), door + o + Vector2(0, 4), Vector2(1.0 + pop * 0.3, 1.0 - pop * 0.5))
+		for i in lv.checkpoints.size():
+			_sprite(art("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
+		for i in lv.solids.size():
+			var r: Array = lv.solids[i]
+			if vis.intersects(Rect2(r[0], r[1], r[2], r[3])):
+				var pad := 16
+				draw_texture(art("s%d" % i), Vector2(r[0] - pad, r[1] - pad) + o)
+		for i in lv.hazards.size():
+			var r: Array = lv.hazards[i]
+			draw_texture(art("h%d" % i), Vector2(r[0] - 8, r[1] - 8) + o)
+		for i in lv.movers.size():
+			var r := sim.mover_rect(i, sim.t)
+			if lv.movers[i].path == "circle":
+				var c := Vector2(lv.movers[i].a[0], lv.movers[i].a[1]) + o
+				draw_arc(c, lv.movers[i].r, 0, TAU, 48, Color(0.05, 0.03, 0.05, 0.45), 5)
+				draw_circle(c, 14, Color("140d14"))
+			draw_texture(art("m%d" % i), r.position + o - Vector2(20, 8))
 	for i in lv.bouncers.size():
 		var b: Array = lv.bouncers[i]
-		if w == 0:
+		if lv.has("grove"):
 			var since: float = bounced.get(i, 9.0)
-			var springing: bool = since < 0.55
-			Flipbook.draw_cast(self, "mushroom", "squash" if springing else "idle", since if springing else clock + i, Vector2(b[0], b[1] + 4) + o, 0.92)
+			var wob := 0.0 if since > 0.55 else sin(since * 28.0) * (0.55 - since) * 0.6
+			_sprite(grove.tex("bouncer"), Vector2(b[0], b[1] + 4) + o, Vector2(1.0 + wob, 1.0 - wob))
 		else:
 			var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
 			_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
@@ -306,8 +319,8 @@ func _draw() -> void:
 		var p := sim.enemy_pos(i, sim.t)
 		var f := sim.enemy_facing(i, sim.t)
 		var frame := int(clock * 9.0 + i) % 4
-		if w == 0 and e.type != "flyer":
-			Flipbook.draw_cast(self, "acorn", "walk", clock + i * 0.37, p + o + Vector2(0, 2), 0.68, f)
+		if lv.has("grove"):
+			_grove_enemy(sim, i, p + o, f)
 		elif e.type == "flyer":
 			_sprite(art("flyer_%d" % frame), p + o, Vector2(f, 1) * FLYER_SCALE[w], Vector2(0.5, 0.5))
 		else:
@@ -316,8 +329,6 @@ func _draw() -> void:
 	if w == 0:
 		for s in squashed:
 			Flipbook.draw_cast(self, "acorn", "squash", s[1], s[0] + o + Vector2(0, 2), 0.68, 1.0, Color(1, 1, 1, clampf((1.4 - s[1]) * 3.0, 0.0, 1.0)))
-	if show:
-		show.draw_back(o)
 	var scale_h: float = HERO_SCALE[w]
 	var pivot: Vector2 = HERO_PIVOT[w]
 	if lv.has("boss"):
@@ -336,14 +347,15 @@ func _draw() -> void:
 	elif visible_now:
 		hero.draw_cape(self, o, w)
 		_sprite(art("hero_" + hero.frame), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, Vector2(sim.face, sim.g) * scale_h, pivot)
-	if show:
-		show.draw_front(o)
 	for p in parts:
 		_draw_particle(w, p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col, p.vel)
 	fx.draw(o, w)
+	if lv.has("grove"):
+		grove.draw_front(o, view_at, game.reduced)
 	if lv.has("chase") and game.state == "play":
 		_draw_eraser(o)
-	layer("near", 1.2, [8.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
+	if not lv.has("grove"):
+		layer("near", 1.2, [8.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
 	if flash > 0.0:
 		draw_rect(Rect2(-40, -40, 1360, 800), Color(1, 0.97, 0.9, flash * 0.6))
 	# chalk signs
@@ -476,7 +488,7 @@ func _draw_light() -> void:
 	var lv := sim.level
 	var w: int = lv.world
 	var drift: float = 0.0 if game.reduced else clock
-	var o := Vector2(-cam, 0)
+	var o := Vector2(-cam, -cam_y)
 	match w:
 		1:  # violet dust and candle glow
 			for m in motes:
@@ -520,3 +532,49 @@ func _lights(lv: Dictionary, sim: Sim) -> Array:
 	if game.state == "play":
 		out.append([Vector2(sim.x, sim.y), 110.0])
 	return out
+
+## Grumps, hoppers, chargers, spore pods and moths, each showing what comes next.
+func _grove_enemy(sim: Sim, i: int, at: Vector2, face: float) -> void:
+	var e: Dictionary = sim.level.enemies[i]
+	match e.type:
+		"flyer":
+			Flipbook.draw_cast(self, "moth", "fly", clock + i * 0.3, at, 0.8, face)
+		"spitter":
+			var u := sim.act(i, sim.t)
+			var state := "idle"
+			var since: float = clock + i
+			if u > 0.33 and u < 0.6:
+				state = "antic"
+				since = (u - 0.33) * e.period
+			elif u >= 0.6 and u < 0.72:
+				state = "spit"
+				since = (u - 0.6) * e.period
+			Flipbook.draw_cast(self, "pod", state, since, at + Vector2(0, 3), 0.72)
+			var spore := sim.spore(i, sim.t)
+			if not spore.is_empty():
+				var p := Vector2(spore[0], spore[1]) - Vector2(cam, cam_y)
+				draw_circle(p, 15.0, Color(0.95, 0.75, 0.35, 0.3))
+				draw_circle(p, 10.0, Color("140d14"))
+				draw_circle(p, 7.0, Color("e8c04a"))
+				draw_circle(p + Vector2(-2, -3), 2.5, Color("fff1b0"))
+		"charger":
+			var h := fposmod(sim.act(i, sim.t) * 2.0, 1.0)
+			var dir := 1.0 if sim.act(i, sim.t) < 0.5 else -1.0
+			var state := "idle" if h < 0.25 else ("antic" if h < 0.6 else "charge")
+			var since: float = clock if h < 0.25 else (h - (0.25 if h < 0.6 else 0.6)) * e.period * 0.5
+			Flipbook.draw_cast(self, "acorn", state, since, at + Vector2(0, 2), 0.76, dir, Color(1.0, 0.72, 0.62))
+			if h >= 0.25 and h < 0.6:
+				draw_string(preload("res://fonts/w0.woff2"), at + Vector2(-7, -82), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color("ffd23a"))
+		"hopper":
+			var u := fposmod(sim.t / e.period, 1.0)
+			var state := "walk"
+			var since: float = clock + i * 0.37
+			if u > 0.40 and u <= 0.55:
+				state = "antic"
+				since = (u - 0.40) * e.period
+			elif u > 0.55:
+				state = "notice"
+				since = (u - 0.55) * e.period
+			Flipbook.draw_cast(self, "acorn", state, since, at + Vector2(0, 2), 0.66, face, Color(0.82, 0.95, 0.78))
+		_:
+			Flipbook.draw_cast(self, "acorn", "walk", clock + i * 0.37, at + Vector2(0, 2), 0.68, face)

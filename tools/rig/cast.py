@@ -432,20 +432,72 @@ def mailbox(c, state, f, seed):
 
 # name: (canvas, anchor, scale, draw, {anim: (frames, fps, loop)})
 ACORN_SPEC = {k: (a.n, a.fps, a.loop) for k, a in ACORN_ANIMS.items()}
+def pod(c, state, f, seed):
+    """A sour seed pod that spits spores. It swells and squints before it fires."""
+    pen = Pen(c, seed, .9)
+    swell, open_, squint, sway = 1.0, .12, False, 0.0
+    if state == 'idle':
+        sway = math.sin(f / 8 * math.tau) * 7; swell = 1 + math.sin(f / 8 * math.tau) * .03
+    elif state == 'antic':
+        k = f / 9
+        swell = 1 + k * .34; open_ = .04; squint = True; sway = math.sin(f * 2.6) * k * 5 - k * 14
+    else:
+        swell = (.78, .86, .95, 1.04, 1.0, 1.0)[f]; open_ = (1.0, .85, .6, .35, .2, .12)[f]; sway = (26, 18, 8, -4, 0, 0)[f]
+    for a, ln in ((-2.75, 62), (-.4, 62), (-2.2, 40), (-.95, 40)):
+        tip = (math.cos(a) * ln, -8 + math.sin(a) * ln * .45)
+        pen.shape([(0, -4), (tip[0] * .5, tip[1] - 14), tip, (tip[0] * .55, tip[1] + 12)], (.20, .46, .32), 5)
+    pen.hose((0, -2), (sway * .2, -26), (sway * .6, -46), 16, (.30, .55, .28))
+    hx, hy, r = sway, -84, 40 * swell
+    pen.oval(hx, hy, r * .95, r, (.55, .20, .42), 6, cel=.74)
+    for i in range(5):
+        a = -2.5 + i * .5
+        pen.dot(hx + math.cos(a) * r * .66, hy + math.sin(a) * r * .72, 5 - abs(i - 2), 5 - abs(i - 2), (.95, .72, .35))
+    for k in (-1, 1):
+        ex = hx + k * r * .3
+        if squint:
+            pen.line([(ex - 9, hy - 12 + k * 4), (ex + 9, hy - 6 - k * 4)], 6)
+        else:
+            pen.oval(ex, hy - 8, 10, 12, (.99, .95, .84), 4)
+            pen.dot(ex - 3, hy - 5, 4.5, 6)
+            pen.line([(ex - 12, hy - 25 + k * 5), (ex + 12, hy - 20 - k * 5)], 6)
+    my = hy + r * .42
+    if open_ > .2:
+        pen.oval(hx, my + 3, r * .34, r * .34 * open_, (.14, .05, .12), 5)
+    else:
+        pen.line([(hx - r * .3, my + 4), (hx - r * .08, my - 1), (hx + r * .1, my + 5), (hx + r * .32, my)], 5)
+
+
+def moth(c, state, f, seed):
+    """A dusk moth: the grove's flyer."""
+    pen = Pen(c, seed, .8)
+    k = math.sin(f / 8 * math.tau)
+    bob = -k * 5
+    for side, dim in ((-1, .82), (1, 1.0)):
+        ang = k * .75
+        def wing(rx, ry, a0, col):
+            a = a0 - ang * (1 if a0 < 0 else .6)
+            cx, cy = -8 + side * 4 + math.cos(a) * rx, bob + math.sin(a) * rx
+            pen.oval(cx, cy, rx, ry * (.55 + .45 * abs(math.cos(ang))), tuple(v * dim for v in col), 5, a, cel=.8)
+            pen.dot(cx + math.cos(a) * rx * .35, cy + math.sin(a) * rx * .35, 8, 8, (.98, .82, .45))
+            pen.dot(cx + math.cos(a) * rx * .35, cy + math.sin(a) * rx * .35, 4, 4)
+        wing(34, 22, -2.3, (.36, .55, .60)); wing(24, 15, 2.5, (.60, .34, .46))
+    pen.oval(0, bob + 4, 24, 16, (.30, .20, .30), 5, .1)
+    for i in range(3):
+        pen.line([(-18 + i * 10, bob - 6), (-16 + i * 10, bob + 17)], 3, (.75, .55, .35))
+    pen.oval(24, bob - 4, 17, 17, (.44, .30, .40), 5)
+    for dx in (20, 32):
+        pen.oval(dx, bob - 6, 6, 8, (.99, .95, .84), 3); pen.dot(dx + 1.5, bob - 5, 3, 4)
+    for dx, lift in ((20, -34), (32, -30)):
+        pen.line([(dx, bob - 19), (dx + 6, bob + lift - 4), (dx + 16, bob + lift + k * 4)], 3.5)
+        pen.dot(dx + 16, bob + lift + k * 4, 3.5, 3.5)
+
+
 CAST = {
+    'pod': ((200, 220), (100, 190), .7, pod, dict(idle=(8, 8, True), antic=(10, 12, False), spit=(6, 14, False))),
+    'moth': ((200, 170), (100, 85), .7, moth, dict(fly=(8, 14, True))),
     'acorn': ((320, 290), (160, 270), .62, None, ACORN_SPEC),
-    'tree': ((640, 670), (240, 650), .8, tree, dict(asleep=(8, 7, True), wake=(28, 10, False), awake=(8, 8, True), worried=(8, 8, True))),
-    'flower0': ((130, 170), (65, 158), .75, lambda c, s, f, seed: flower(c, s, f, seed, 0), dict(sway=(8, 8, True), dance=(16, 14, True))),
-    'flower1': ((130, 170), (65, 158), .75, lambda c, s, f, seed: flower(c, s, f, seed, 1), dict(sway=(8, 8, True), dance=(16, 14, True))),
-    'flower2': ((130, 170), (65, 158), .75, lambda c, s, f, seed: flower(c, s, f, seed, 2), dict(sway=(8, 8, True), dance=(16, 14, True))),
     'bird': ((130, 110), (65, 98), .8, bird, dict(perch=(12, 5, True), startle=(5, 14, False), fly=(6, 16, True))),
-    'bigbird': ((520, 380), (250, 320), .7, bigbird, dict(fly=(12, 14, True), carry=(12, 14, True))),
-    'mushroom': ((230, 180), (115, 166), .8, mushroom, dict(idle=(8, 8, True), squash=(10, 18, False))),
-    'brush': ((320, 480), (110, 462), .7, paintbrush, dict(sweep=(8, 12, True))),
-    'leaf': ((180, 100), (90, 40), .9, leafplank, dict(unfold=(10, 16, False))),
     'eraser': ((540, 420), (270, 396), .75, eraser, dict(rub=(8, 14, True))),
-    'inkpot': ((220, 220), (110, 204), .75, inkpot, dict(idle=(8, 8, True), splash=(10, 16, False))),
-    'mailbox': ((220, 270), (100, 250), .75, mailbox, dict(idle=(8, 6, True), happy=(8, 12, False))),
 }
 
 def render(name, state, f):
@@ -480,8 +532,6 @@ def build():
     for name, (canvas, anchor, k, _, spec) in CAST.items():
         man[name] = dict(frame=[int(canvas[0] * k), int(canvas[1] * k)], anchor=[anchor[0] * k, anchor[1] * k], scale=k,
                          anims={s: dict(n=v[0], fps=v[1], loop=v[2], cols=min(8, v[0])) for s, v in spec.items()})
-    man['tree']['eyes'] = [[-26, -250], [34, -250]]
-    man['tree']['palms'] = [list(p) for p in PALMS]
     json.dump(man, open(os.path.join(ROOT, 'art', 'cast', 'manifest.json'), 'w'), indent=1)
 
 def contact(path):
