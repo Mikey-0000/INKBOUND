@@ -345,7 +345,6 @@ func _draw() -> void:
 		if visible_now:
 			Flipbook.draw_courier(self, courier.anim, courier.frame(), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, 0.43, sim.face, sim.g)
 	elif visible_now:
-		hero.draw_cape(self, o, w)
 		_sprite(art("hero_" + hero.frame), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, Vector2(sim.face, sim.g) * scale_h, pivot)
 	for p in parts:
 		_draw_particle(w, p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col, p.vel)
