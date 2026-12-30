@@ -88,10 +88,7 @@ func build() -> void:
 	restored = 0.0
 	if game.sim.level.has("grove"):
 		grove.build(game.sim.level)
-		reactive.build(game.sim.level)
-	else:
-		reactive.items.clear()
-		reactive.bits.clear()
+	reactive.build(game.sim.level)
 	snap_camera()
 
 func snap_camera() -> void:
@@ -129,10 +126,10 @@ func _process(delta: float) -> void:
 	fx.update(delta)
 	if sim.level.has("grove"):
 		grove.update(delta, sim)
-		if game.state == "play" and not dead:
-			reactive.update(delta, sim, game.reduced)
 		if sim.switches != 0:
 			restored += delta
+	if game.state == "play" and not dead:
+		reactive.update(delta, sim, game.reduced)
 	_step -= delta
 	if game.state == "play" and not dead and sim.grounded and absf(sim.vx) > 200.0 and _step <= 0.0:
 		_step = 0.17
@@ -235,6 +232,30 @@ func burst(kind: String) -> void:
 		for i in 8:
 			fx.add("twinkle", mid + Vector2(0, -40), 1.0, ACCENT[w], Vector2.from_angle(i * TAU / 8.0) * 360.0, 0.0, 1.0, 7.0)
 
+## Ledges the courier has painted: a fat brush stroke that dries and flakes away.
+func _draw_strokes(o: Vector2, sim: Sim) -> void:
+	for s: Array in sim.strokes:
+		var left: float = s[2] - sim.t
+		if left < 0.0 or (left < 0.5 and not game.reduced and int(left * 14.0) % 2 == 0):
+			continue
+		var grown := 1.0 if game.reduced else clampf((Sim.STROKE_TIME - left) / 0.12, 0.15, 1.0)
+		var at := Vector2(s[0], s[1]) + o
+		var w := Sim.STROKE_W + 6.0
+		var top := PackedVector2Array()
+		var bottom := PackedVector2Array()
+		for i in 13:
+			var u := i / 12.0
+			var x := lerpf(-w, -w + 2.0 * w * grown, u)
+			var thick: float = 4.0 + 11.0 * sin(clampf(u * 0.86 + 0.07, 0.0, 1.0) * PI)
+			top.append(at + Vector2(x, (-1.0 + sin(i * 2.3) * 1.5) * s[3]))
+			bottom.append(at + Vector2(x, (thick + sin(i * 4.1) * 2.0) * s[3]))
+		bottom.reverse()
+		var poly := top + bottom
+		draw_colored_polygon(poly, Color("17111f"))
+		poly.append(poly[0])
+		draw_polyline(poly, Color("fde9c9"), 3.0, true)
+		draw_line(at + Vector2(-w + 14, 3 * s[3]), at + Vector2(-w + 14 + (2.0 * w - 34) * grown, 4 * s[3]), Color("fde9c9"), 1.5, true)
+
 ## Leave a flattened acorn where one was just stomped.
 func squash_enemies(before: int) -> void:
 	var sim: Sim = game.sim
@@ -314,8 +335,8 @@ func _draw() -> void:
 		else:
 			var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
 			_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
-	if lv.has("grove"):
-		reactive.draw(o, view_at, 0.0 if game.reduced else clock)
+	_draw_strokes(o, sim)
+	reactive.draw(o, view_at, 0.0 if game.reduced else clock)
 	for i in lv.inks.size():
 		if not game.taken.has("i%d" % i):
 			var p := Vector2(lv.inks[i][0], lv.inks[i][1] + sin(clock * 3.0 + i) * 4.0) + o

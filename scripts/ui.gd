@@ -108,67 +108,6 @@ func _clear() -> void:
 		c.queue_free()
 	hud_draw = null
 
-func _box(tex: String, margin := 26) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = load("res://art/%s.png" % tex)
-	s.set_texture_margin_all(margin)
-	return s
-
-func _label(text: String, size: int, pos: Vector2, width: float, font: Font = HAND, col := INK, outline := 0) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.position = pos
-	l.size = Vector2(width, size * 1.4)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
-	if outline:
-		l.add_theme_color_override("font_outline_color", INK)
-		l.add_theme_constant_override("outline_size", outline)
-	root.add_child(l)
-	return l
-
-func _button(text: String, pos: Vector2, action: Callable, size := Vector2(380, 66), tex := "button", font_size := 32) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.position = pos
-	b.size = size
-	b.pivot_offset = size / 2
-	b.add_theme_font_override("font", TITLE)
-	b.add_theme_font_size_override("font_size", font_size)
-	for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, INK)
-	var on := "button_on" if tex == "button" else tex
-	b.add_theme_stylebox_override("normal", _box(tex))
-	for k in ["hover", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(k, _box(on))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var lift := func(up: bool):
-		b.create_tween().tween_property(b, "scale", Vector2.ONE * (1.08 if up else 1.0), 0.1)
-		b.add_theme_stylebox_override("normal", _box(on if up else tex))
-	b.focus_entered.connect(lift.bind(true))
-	b.focus_exited.connect(lift.bind(false))
-	b.mouse_entered.connect(b.grab_focus)
-	b.pressed.connect(func(): game.sound("post"); action.call())
-	root.add_child(b)
-	return b
-
-func _card(rect: Rect2, tex := "card") -> void:
-	var p := Panel.new()
-	p.position = rect.position
-	p.size = rect.size
-	p.add_theme_stylebox_override("panel", _box(tex))
-	root.add_child(p)
-
-func _art(tex: String, pos: Vector2, scale := 1.0) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = load("res://art/%s.png" % tex)
-	t.position = pos
-	t.scale = Vector2.ONE * scale
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(t)
-	return t
 
 ## Colour returns outwards from this screen position.
 func restore_from(at: Vector2) -> void:
@@ -275,6 +214,20 @@ func _draw_hud() -> void:
 	hud_draw.draw_texture_rect(game.view.art("drop0"), Rect2(1070, 22, 52, 52), false)
 	hud_draw.draw_string_outline(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 12, INK)
 	hud_draw.draw_string(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color("fff1d6"))
+	# the nib: one mark for each ledge he can still draw
+	for i in Sim.INK_MAX:
+		var at := Vector2(1090 + i * 44, 110)
+		var full: bool = i < sim.ink
+		var nib := PackedVector2Array([at + Vector2(0, -20), at + Vector2(13, 2), at + Vector2(6, 17), at + Vector2(-6, 17), at + Vector2(-13, 2)])
+		hud_draw.draw_colored_polygon(nib, Color("fde9c9") if full else Color(0.09, 0.07, 0.12, 0.55))
+		nib.append(nib[0])
+		hud_draw.draw_polyline(nib, INK, 3.0, true)
+		if full:
+			hud_draw.draw_line(at + Vector2(0, -18), at + Vector2(0, 0), INK, 2.0)
+			hud_draw.draw_circle(at + Vector2(0, 2), 3.0, INK)
+	if sim.ink > 0 and sim.t < 9.0:      # a reminder at the start, then out of the way
+		hud_draw.draw_string_outline(HAND, Vector2(1052, 154), "Q / RB: draw a ledge", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 8, INK)
+		hud_draw.draw_string(HAND, Vector2(1052, 154), "Q / RB: draw a ledge", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("fff1d6"))
 	for i in 3:
 		var t: Texture2D = game.view.art("page")
 		hud_draw.draw_texture_rect(t, Rect2(560 + i * 56, 14, 52, 57), false, Color.WHITE if i < game.pages else Color(0.45, 0.45, 0.5, 0.6))
@@ -284,38 +237,15 @@ func _draw_hud() -> void:
 
 func pause() -> void:
 	_clear()
-	_card(Rect2(350, 90, 580, 540))
-	_label("BOOKMARKED", 80, Vector2(350, 130), 580, TITLE)
-	_button("KEEP READING", Vector2(450, 260), game.set_pause.bind(false)).grab_focus()
-	_button("BACK TO LAST CHECKPOINT", Vector2(450, 340), func():
-		game.set_pause(false)
-		game.respawn())
-	_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
-	_button("CHAPTER SELECT", Vector2(450, 500), game.show_map)
+	var p := PauseMenu.new()
+	p.game = game
+	p.still = game.reduced
+	root.add_child(p)
 
 func complete() -> void:
 	_clear()
-	var last: bool = game.world == 4
-	_card(Rect2(330, 80, 620, 560))
-	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
-	var secs := int(game.play_time)
-	var found: int = game.pages
-	_label("Time %d:%02d     Ink drops %d\nColour pages %d/3     %s" % [secs / 60, secs % 60, game.drops, found, game.rules.title], 34, Vector2(330, 222), 620).size.y = 110
-	if not game.new_stamps.is_empty():
-		_label("New stamp: " + ", ".join(game.new_stamps), 28, Vector2(330, 322), 620, TITLE, Color("a8321f"))
-	if game.world == 0:
-		var frames := Flipbook.courier()
-		var pic := TextureRect.new()
-		pic.texture = frames.get_frame_texture("celebrate", frames.get_frame_count("celebrate") - 1)
-		pic.position = Vector2(640, 498) - Flipbook.courier_anchor()
-		root.add_child(pic)
-	var h: TextureRect = null
-	if game.world != 0:
-		h = _art("w%d/hero_victory3" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
-	if game.world == 1:
-		h.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if last:
-		_button("CHAPTER SELECT", Vector2(450, 540), game.show_map).grab_focus()
-	else:
-		_button("NEXT CHAPTER", Vector2(450, 500), game.choose_difficulty.bind(game.play.bind(game.world + 1), game.show_map)).grab_focus()
-		_button("CHAPTER SELECT", Vector2(450, 572), game.show_map, Vector2(380, 56), "button", 26)
+	var r := ResultsCard.new()
+	r.game = game
+	r.still = game.reduced
+	root.add_child(r)
+

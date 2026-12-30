@@ -17,6 +17,9 @@ const GLIDE_FALL := 130.0
 const APEX := 110.0          ## slower gravity at the top of a held jump
 const ARENA := 1280.0
 const CEILING := 70.0
+const STROKE_W := 62.0       ## half the length of a drawn ledge
+const STROKE_TIME := 1.8     ## how long the ink stays wet enough to stand on
+const INK_MAX := 3
 
 var level: Dictionary
 var rules: Difficulty          ## only Chapter One reads these; other chapters play as written
@@ -48,6 +51,8 @@ var gliding := false
 var dead_mask := 0
 var eraser := -100000.0
 var chase_wait := 0.0
+var ink := 0                  ## strokes the courier can still draw
+var strokes: Array = []       ## [x, y, gone_at, gravity]
 var events: Array[String] = []
 # boss
 var bhp := 0
@@ -62,7 +67,7 @@ var bsx := 0.0
 var bsy := 0.0
 var shots: Array = []  ## [x, y, vx, vy, kind]; kind 0 = floor shockwave, 1 = thrown thing
 
-const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait", "bhp", "bx", "by", "bvy", "bmode", "btime", "bn", "bsurf", "bsx", "bsy", "shots", "switches"]
+const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait", "bhp", "bx", "by", "bvy", "bmode", "btime", "bn", "bsurf", "bsx", "bsy", "shots", "switches", "ink", "strokes"]
 
 func load_level(data: Dictionary) -> void:
 	level = data
@@ -75,6 +80,7 @@ func load_level(data: Dictionary) -> void:
 	t = 0.0
 	dead_mask = 0
 	switches = 0
+	ink = 0
 	bhp = int(data.boss.hp) if data.has("boss") else 0
 	spawn(Vector2(data.spawn[0], data.spawn[1]))
 
@@ -90,6 +96,7 @@ func spawn(at: Vector2) -> void:
 	ride = -1
 	coyote = 0.0
 	buffer = 0.0
+	strokes = []
 	dash = 0.0
 	dash_ready = true
 	flip_ready = true
@@ -112,12 +119,12 @@ func rule() -> Difficulty:
 func save_state() -> Array:
 	var a := []
 	for k in STATE:
-		a.append(shots.duplicate(true) if k == "shots" else get(k))
+		a.append(get(k).duplicate(true) if k in ["shots", "strokes"] else get(k))
 	return a
 
 func load_state(a: Array) -> void:
 	for i in STATE.size():
-		set(STATE[i], a[i].duplicate(true) if STATE[i] == "shots" else a[i])
+		set(STATE[i], a[i].duplicate(true) if STATE[i] in ["shots", "strokes"] else a[i])
 
 func body() -> Rect2:
 	return Rect2(x - HW, y - HH, HW * 2, HH * 2)
@@ -196,7 +203,7 @@ func _touch_wall(dir: int) -> bool:
 	return false
 
 ## Advance one frame. Returns "" or how the player died ("fall", "hurt").
-func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
+func step(ax: float, jump: bool, do_dash: bool, do_flip: bool, do_ink := false) -> String:
 	events.clear()
 	var ab: Dictionary = level.abilities
 	t += DT
@@ -241,6 +248,12 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 		dash = DASH_TIME
 		dash_ready = false
 		events.append("dash")
+	# draw a ledge under the feet in mid-air
+	if do_ink and ink > 0 and not grounded and dash <= 0.0:
+		ink -= 1
+		strokes.append([x, y + HH * g + 5.0 * g, t + STROKE_TIME, g])
+		vy = minf(vy, 60.0)
+		events.append("ink")
 	gliding = false
 	if dash > 0.0:
 		dash -= DT
@@ -289,6 +302,7 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 	# vertical
 	var was_grounded := grounded
 	var prev_bottom := y + HH
+	var prev_feet := y + HH * g
 	var dy := vy * DT * g
 	y += dy
 	grounded = false
@@ -327,6 +341,17 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 				vy = 0.0
 				grounded = true
 				ride = i
+	if not strokes.is_empty():
+		strokes = strokes.filter(func(s): return s[2] > t)
+		for s: Array in strokes:
+			if s[3] != g or vy < 0.0 or absf(x - s[0]) > STROKE_W + HW:
+				continue
+			# one-way, from whichever side gravity makes "above"
+			if (prev_feet - s[1]) * g <= 1.0 and (y + HH * g - s[1]) * g >= 0.0:
+				y = s[1] - HH * g
+				vy = 0.0
+				grounded = true
+				ride = -1
 	for b in level.bouncers:
 		if vy > 0.0 and g > 0.0 and absf(x - b[0]) < 56.0 and y + HH >= b[1] - 46.0 and prev_bottom <= b[1] - 30.0:
 			y = b[1] - 46.0 - HH

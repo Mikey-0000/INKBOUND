@@ -12,6 +12,7 @@ var label_at := Vector2.ZERO
 var icon_kind := ""
 var link := false
 var still := false
+var solid := false        ## backed with ink, for use over busy pictures
 var _k := 0.0             ## how chosen it looks, 0..1
 var _hit := 0.0
 
@@ -45,6 +46,8 @@ func _draw() -> void:
 		if _k > 0.01:
 			draw_line(Vector2(56, size.y - 3), Vector2(56 + 272 * _k, size.y - 3), RED, 6.0, true)
 	else:
+		if solid:
+			draw_colored_polygon(_plate(2.0), Color(DARK, 0.94))
 		if _k > 0.04:
 			var p := _plate(0.0)
 			# the ink floods in from the left

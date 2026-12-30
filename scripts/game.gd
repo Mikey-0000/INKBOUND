@@ -33,6 +33,8 @@ var _sfx: Array[AudioStreamPlayer] = []
 var _next_sfx := 0
 var _dash := false
 var _flip := false
+var _ink := false
+var _ink_drops := 0       ## drops counted towards the next stroke
 var _respawn_wait := 0.0
 var freeze := 0          ## hit-stop frames
 var slow := 0.0          ## slow motion after a boss falls
@@ -70,8 +72,8 @@ func _ready() -> void:
 	show_title()
 
 func _setup_input() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "dash": [KEY_SHIFT, KEY_K], "flip": [KEY_E, KEY_J], "pause": [KEY_ESCAPE, KEY_P]}
-	var pads := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "jump": JOY_BUTTON_A, "dash": JOY_BUTTON_X, "flip": JOY_BUTTON_Y, "pause": JOY_BUTTON_START}
+	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "dash": [KEY_SHIFT, KEY_K], "flip": [KEY_E, KEY_J], "ink": [KEY_Q, KEY_L], "pause": [KEY_ESCAPE, KEY_P]}
+	var pads := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "jump": JOY_BUTTON_A, "dash": JOY_BUTTON_X, "flip": JOY_BUTTON_Y, "ink": JOY_BUTTON_RIGHT_SHOULDER, "pause": JOY_BUTTON_START}
 	for action: String in keys:
 		InputMap.add_action(action, 0.3)
 		for k in keys[action]:
@@ -118,6 +120,11 @@ func set_difficulty(d: int) -> void:
 	difficulty = clampi(d, 0, 3)
 	rules = load("res://difficulty/%d.tres" % difficulty)
 	sim.rules = rules
+
+## There is always one stroke to hand, except on the Final Draft, where it must be earned.
+func fill_nib() -> void:
+	if difficulty < 3:
+		sim.ink = maxi(sim.ink, 1)
 
 ## Stamps for finishing chapter one on the two hard settings change the courier's trail.
 func trail_colour() -> Color:
@@ -221,6 +228,8 @@ func load_level(id: String) -> void:
 	taken = {}
 	check = Vector2(sim.level.spawn[0], sim.level.spawn[1])
 	check_index = -1
+	_ink_drops = 0
+	fill_nib()
 	_respawn_wait = 0.0
 	_page_wait = 0.0
 	freeze = 0
@@ -262,6 +271,7 @@ func set_pause(on: bool) -> void:
 
 func respawn() -> void:
 	sim.spawn(check)
+	fill_nib()
 	view.snap_camera()
 	ui.reveal()
 	if sim.level.has("boss") and sim.bhp > 0:
@@ -278,6 +288,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_dash = true
 	elif event.is_action_pressed("flip"):
 		_flip = true
+	elif event.is_action_pressed("ink"):
+		_ink = true
+		if sim.ink == 0 and not sim.grounded:
+			view.fx.say("NO INK", Vector2(sim.x, sim.y - 60), 30, Color("fff1d6"))
 
 func _physics_process(_delta: float) -> void:
 	if _finish > 0.0 and not get_tree().paused:
@@ -287,6 +301,7 @@ func _physics_process(_delta: float) -> void:
 	if get_tree().paused or state != "play" or locked:
 		_dash = false
 		_flip = false
+		_ink = false
 		return
 	if freeze > 0:
 		freeze -= 1
@@ -313,13 +328,14 @@ func _physics_process(_delta: float) -> void:
 				respawn()
 		return
 	var dead_before := sim.dead_mask
-	var died := sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
+	var died := sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip, _ink)
 	if sim.dead_mask != dead_before:
 		view.squash_enemies(dead_before)
 	_dash = false
 	_flip = false
+	_ink = false
 	for e in sim.events:
-		sound("post" if e == "switch" else e)
+		sound({"switch": "post", "ink": "turn"}.get(e, e))
 		view.burst(e)
 		if not reduced:
 			freeze = maxi(freeze, STOP.get(e, 0))
@@ -355,6 +371,10 @@ func _collect() -> void:
 			taken["i%d" % i] = true
 			drops += 1
 			sound("drop")
+			_ink_drops += 1
+			if _ink_drops >= 8:       # eight drops fill the nib once more
+				_ink_drops = 0
+				sim.ink = mini(Sim.INK_MAX, sim.ink + 1)
 			view.sparkle(Vector2(lv.inks[i][0], lv.inks[i][1]), Color("ffd23a"))
 	for i in lv.pages.size():
 		if not taken.has("p%d" % i) and me.distance_to(Vector2(lv.pages[i][0], lv.pages[i][1])) < 48:
