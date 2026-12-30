@@ -11,7 +11,7 @@
  "scale": 1.2,
  "anims": {
   "run": {
-   "n": 16,
+   "n": 12,
    "fps": 18,
    "loop": true
   },

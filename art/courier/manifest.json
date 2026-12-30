@@ -51,18 +51,18 @@
    "loop": true
   },
   "walk": {
-   "n": 16,
-   "fps": 14,
+   "n": 12,
+   "fps": 11,
    "loop": true
   },
   "run": {
-   "n": 16,
+   "n": 12,
    "fps": 18,
    "loop": true
   },
   "sprint": {
-   "n": 8,
-   "fps": 20,
+   "n": 12,
+   "fps": 21,
    "loop": true
   },
   "start": {

@@ -42,6 +42,10 @@ def draw(name, i, poses, fx, k):
 def frames(name, k=SCALE):
     a, poses, fx = library.build(name)
     out = []
+    meta = os.path.join(ROOT, 'art_src', 'courier', name, 'meta.json')
+    if os.path.exists(meta):                 # delivered drawings decide their own count and speed
+        a.fps = json.load(open(meta))['fps']
+        a.n = len([f for f in os.listdir(os.path.dirname(meta)) if f.endswith('.png')])
     for i in range(a.n):
         override = os.path.join(ROOT, 'art_src', 'courier', name, f'{i:02d}.png')
         if os.path.exists(override):
