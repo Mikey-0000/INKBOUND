@@ -42,3 +42,6 @@ For chapters 2 to 5, after changing poses update the neck positions in `art/anch
 ## Third-party
 - Bangers, Patrick Hand, Rye, Press Start 2P, Yuji Syuku, Gochi Hand and Chango fonts, SIL Open Font License 1.1 (`fonts/`).
 - Godot Engine, MIT licence.
+
+## Title screen
+`tools/title.py` cuts `art_src/reference/title_concept.png` into the layers in `art/title/`; `scripts/title_menu.gd` and `scripts/ink_button.gd` animate them. Serif lettering: PT Serif (OFL).

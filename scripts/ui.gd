@@ -175,30 +175,15 @@ func restore_from(at: Vector2) -> void:
 	_bloom_at = at / Vector2(1280, 720)
 	_bloom = 0.0
 
-func title() -> void:
+func title(focus := -1, settings := false) -> void:
 	_clear()
-	var logo := Logo.new()
-	logo.still = game.reduced
-	root.add_child(logo)
-	var sub := _label("Somebody is erasing the world. Deliver the colour.", 34, Vector2(0, 268), 1280, HAND, Color("fff1d6"), 10)
-	root.add_child(Runner.new())
-	var buttons := [
-		_button("BEGIN THE STORY", Vector2(450, 366), game.begin_story),
-		_button("CHAPTERS", Vector2(450, 448), game.show_map),
-		_button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 530), func(): pass, Vector2(380, 56), "button", 24),
-		_button("ANIMATION ROOM", Vector2(450, 602), game.show_room, Vector2(380, 56), "button", 24),
-	]
-	var m: Button = buttons[2]
-	m.pressed.connect(func(): game.toggle_reduced(); m.text = "REDUCED MOTION: " + ("ON" if game.reduced else "OFF"))
-	if not game.reduced:
-		sub.modulate.a = 0.0
-		sub.create_tween().tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(1.3)
-		for i in 4:
-			var button: Button = buttons[i]
-			var at := button.position
-			button.position = at + Vector2(0, 420)
-			button.create_tween().tween_property(button, "position", at, 0.55).set_delay(1.4 + i * 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	buttons[1 if game.cleared.has(true) else 0].grab_focus()
+	var t := TitleMenu.new()
+	t.game = game
+	t.still = game.reduced
+	root.add_child(t)
+	t.start_focus(focus if focus >= 0 else (1 if game.cleared.has(true) else 0))
+	if settings:
+		t.open_settings()
 
 func show_intro(after: Callable) -> void:
 	_clear()
