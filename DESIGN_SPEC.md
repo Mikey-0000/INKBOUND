@@ -12,4 +12,8 @@ The courier always has the ink-drop hood with a curl, cream face, red scarf, blu
 | 4 Dreamwalker | crayon drawing | paper tooth, scribble fill, corner sun, rainbow, upside-down houses | line "boil", drawn twinkles |
 | 5 Clockwork Eraser | cut paper | layered card with drop shadows, split pins, stripes and dots, corrugated platforms | paper scraps, soft light |
 
+Each world also has its own lettering (`fonts/w0-w4`), title card, screen transition, boss health bar and a moving piece of scenery (notes, bats, sky carp, doodle birds, gears).
+
+Game feel: hit-stop and camera punch on impacts, slow motion when a boss falls, speed lines, running dust, a slightly floatier jump apex.
+
 Reduced motion stops the flicker, boil and drifting effects.

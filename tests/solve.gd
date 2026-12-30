@@ -17,24 +17,80 @@ func _init() -> void:
 		var goals := []
 		for p in data.pages:
 			goals.append([Vector2(p[0], p[1]), "page"])
-		goals.append([Vector2(data.door[0], data.door[1] - 40), "door"])
 		goals.sort_custom(func(a, b): return a[0].x < b[0].x)
+		goals.append([Vector2(data.boss.arena + 60, data.boss.floor - Sim.HH), "arena"])
 		var ok := true
 		var started := Time.get_ticks_msec()
 		for goal in goals:
-			var best := search(sim, goal[0], goal[1] == "door")
+			var best := search(sim, goal[0], false)
 			if best.is_empty():
 				print("FAIL world %d: cannot reach %s at %s (got as far as %s)" % [w + 1, goal[1], goal[0], reached])
 				ok = false
 				fails += 1
 				break
 			sim.load_state(best)
+		while ok and sim.bhp > 0:
+			var before := sim.t
+			var n := sim.bhp
+			var best := fight(sim)
+			if best.is_empty():
+				print("FAIL world %d: cannot land hit on boss with %d hp left" % [w + 1, n])
+				ok = false
+				fails += 1
+			else:
+				sim.load_state(best)
+				print("  world %d boss hit %d after %.1fs" % [w + 1, sim.boss_max() - sim.bhp, sim.t - before])
+		if ok and search(sim, Vector2(data.door[0], data.door[1] - 40), true).is_empty():
+			print("FAIL world %d: cannot reach door" % (w + 1))
+			ok = false
+			fails += 1
 		if ok:
 			print("PASS world %d %s: all pages and door reachable, %.1fs of play, searched in %.1fs" % [w + 1, data.name, sim.t, (Time.get_ticks_msec() - started) / 1000.0])
 	print("FAILURES: %d" % fails)
 	quit(1 if fails else 0)
 
 var reached := Vector2.ZERO
+
+## Best-first search for a damage-free way to take one point off the boss.
+func fight(sim: Sim) -> Array:
+	var ab: Dictionary = sim.level.abilities
+	var actions := []
+	for ax in [1.0, -1.0, 0.0]:
+		for j in [false, true]:
+			actions.append([ax, j, false, false])
+			if ab.get("dash", false) and ax != 0.0:
+				actions.append([ax, j, true, false])
+			if ab.get("flip", false):
+				actions.append([ax, j, false, true])
+	var start := sim.bhp
+	var heap := []
+	var seen := {}
+	_push(heap, [0.0, sim.save_state(), 0])
+	var count := 0
+	while heap.size() and count < 250000:
+		var node: Array = _pop(heap)
+		count += 1
+		for act in actions:
+			sim.load_state(node[1])
+			var bad := false
+			for f in FRAMES:
+				if sim.step(act[0], act[1], act[2] and f == 0, act[3] and f == 0) != "" or "hurt" in sim.events:
+					bad = true
+					break
+				if sim.bhp < start:
+					return sim.save_state()
+			if bad:
+				continue
+			var key := [int(sim.x / 32), int(sim.y / 32), int(sim.vy / 300), sim.g, sim.dash_ready, sim.flip_ready, sim.held, sim.grounded, sim.bmode, int(sim.btime * 6.0), int(sim.bx / 60), sim.bn % 2]
+			if seen.has(key):
+				continue
+			seen[key] = true
+			var d := Vector2(sim.x, sim.y).distance_to(sim.boss_rect().get_center())
+			if sim.bmode != "open":
+				d = absf(d - 260.0)
+			var cost: int = node[2] + 1
+			_push(heap, [d + cost * 9.0, sim.save_state(), cost])
+	return []
 
 ## A page only counts once the courier has also landed somewhere safe again,
 ## so the route never leaves him doomed in mid-air.

@@ -14,6 +14,9 @@ const BOUNCE := 1050.0
 const DASH_SPEED := 900.0
 const DASH_TIME := 0.18
 const GLIDE_FALL := 130.0
+const APEX := 110.0          ## slower gravity at the top of a held jump
+const ARENA := 1280.0
+const CEILING := 70.0
 
 var level: Dictionary
 var solids: Array[Rect2] = []
@@ -43,8 +46,20 @@ var dead_mask := 0
 var eraser := -100000.0
 var chase_wait := 0.0
 var events: Array[String] = []
+# boss
+var bhp := 0
+var bx := 0.0
+var by := 0.0          ## bottom edge of the boss
+var bvy := 0.0
+var bmode := "wait"    ## wait, intro, aim, leap, hover, swoop, open, rise, move, charge, slam, hit, dead
+var btime := 0.0
+var bn := 0
+var bsurf := 1.0       ## 1 floor, -1 ceiling
+var bsx := 0.0
+var bsy := 0.0
+var shots: Array = []  ## [x, y, vx, vy, kind]; kind 0 = floor shockwave, 1 = thrown thing
 
-const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait"]
+const STATE := ["t", "x", "y", "vx", "vy", "g", "face", "grounded", "ride", "coyote", "buffer", "held", "dash", "dash_ready", "flip_ready", "wall", "lock", "invuln", "gliding", "dead_mask", "eraser", "chase_wait", "bhp", "bx", "by", "bvy", "bmode", "btime", "bn", "bsurf", "bsx", "bsy", "shots"]
 
 func load_level(data: Dictionary) -> void:
 	level = data
@@ -56,6 +71,7 @@ func load_level(data: Dictionary) -> void:
 		hazards.append(Rect2(r[0], r[1], r[2], r[3]))
 	t = 0.0
 	dead_mask = 0
+	bhp = int(data.boss.hp) if data.has("boss") else 0
 	spawn(Vector2(data.spawn[0], data.spawn[1]))
 
 ## Place the player with feet at `at`.
@@ -80,16 +96,18 @@ func spawn(at: Vector2) -> void:
 	if level.has("chase"):
 		eraser = at.x - 700.0
 		chase_wait = 1.5
+	if level.has("boss") and bhp > 0:
+		_reset_boss()
 
 func save_state() -> Array:
 	var a := []
 	for k in STATE:
-		a.append(get(k))
+		a.append(shots.duplicate(true) if k == "shots" else get(k))
 	return a
 
 func load_state(a: Array) -> void:
 	for i in STATE.size():
-		set(STATE[i], a[i])
+		set(STATE[i], a[i].duplicate(true) if STATE[i] == "shots" else a[i])
 
 func body() -> Rect2:
 	return Rect2(x - HW, y - HH, HW * 2, HH * 2)
@@ -184,7 +202,10 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 	else:
 		if lock <= 0.0:
 			vx = move_toward(vx, ax * RUN, (ACCEL if ax != 0.0 else DECEL) * DT)
-		vy = minf(vy + GRAVITY * (1.25 if vy > 0.0 else 1.0) * DT, 1100.0)
+		var grav := GRAVITY * (1.25 if vy > 0.0 else 1.0)
+		if jump and absf(vy) < APEX:
+			grav *= 0.6
+		vy = minf(vy + grav * DT, 1100.0)
 		if buffer > 0.0 and coyote > 0.0:
 			vy = -JUMP
 			buffer = 0.0
@@ -281,10 +302,261 @@ func step(ax: float, jump: bool, do_dash: bool, do_flip: bool) -> String:
 			lock = 0.18
 			grounded = false
 			events.append("hurt")
-	if level.has("chase"):
+	if level.has("boss"):
+		_step_boss()
+	if level.has("chase") and not (level.has("boss") and x > level.boss.arena - 250.0):
 		chase_wait -= DT
 		if chase_wait <= 0.0:
 			eraser = maxf(eraser + level.chase.speed * DT, x - 900.0)
 		if x < eraser:
 			return "fall"
 	return ""
+
+# ---------------------------------------------------------------- bosses
+
+func boss_max() -> int:
+	return int(level.boss.hp)
+
+func boss_active() -> bool:
+	return level.has("boss") and bhp > 0 and bmode != "wait"
+
+func boss_size() -> Vector2:
+	match int(level.boss.type):
+		0: return Vector2(170, 95) if bmode == "open" else Vector2(160, 150)
+		1: return Vector2(150, 100)
+		2: return Vector2(130, 170)
+		3: return Vector2(150, 92)
+		_: return Vector2(190, 110) if bmode == "open" else Vector2(180, 150)
+
+func boss_rect() -> Rect2:
+	var s := boss_size()
+	return Rect2(bx - s.x / 2.0, by - s.y, s.x, s.y)
+
+func _reset_boss() -> void:
+	var a: float = level.boss.arena
+	var fy: float = level.boss.floor
+	bhp = boss_max()
+	bx = a + 980.0
+	by = fy - [0.0, 300.0, 110.0, 0.0, 250.0][int(level.boss.type)]
+	bvy = 0.0
+	bmode = "wait"
+	btime = 0.0
+	bn = 0
+	bsurf = 1.0
+	bsx = bx
+	bsy = by
+	shots = []
+
+func _mode(m: String) -> void:
+	bmode = m
+	btime = 0.0
+	bsx = bx
+	bsy = by
+
+func _far_side() -> float:
+	var a: float = level.boss.arena
+	return a + (220.0 if bx > a + ARENA / 2.0 else 1060.0)
+
+func _waves() -> void:
+	shots.append([bx - 90.0, level.boss.floor, -340.0, 0.0, 0])
+	shots.append([bx + 90.0, level.boss.floor, 340.0, 0.0, 0])
+	events.append("slam")
+
+## True once per attack, when btime passes `at`.
+func _beat(at: float, rate: float) -> bool:
+	return btime >= at and btime - DT * rate < at
+
+func _throw(from: Vector2, speed: float) -> void:
+	var v := (Vector2(x, y) - from).normalized() * speed
+	shots.append([from.x, from.y, v.x, v.y, 1])
+	events.append("spit")
+
+func _step_boss() -> void:
+	var a: float = level.boss.arena
+	var fy: float = level.boss.floor
+	var type := int(level.boss.type)
+	if bhp <= 0:
+		shots = []
+		return
+	if bmode == "wait":
+		if x > a + 110.0:
+			_mode("intro")
+			events.append("boss_start")
+		return
+	x = clampf(x, a + HW, a + ARENA - HW)
+	var rate := 1.0 if bmode in ["intro", "hit"] else 1.0 + (boss_max() - bhp) * 0.16
+	btime += DT * rate
+	var near := clampf(x, a + 120.0, a + 1160.0)
+	if bmode == "intro":
+		if btime >= 1.8:
+			_mode(["aim", "hover", "hover", "charge", "hover"][type])
+	elif bmode == "hit":
+		if btime >= 0.9:
+			_mode(["aim", "rise", "move", "leap", "rise"][type])
+	else:
+		match type:
+			0:  # giant acorn: leaps, slams, gets dizzy
+				if bmode == "aim" and btime >= 0.7:
+					_mode("leap")
+					bvy = near   # landing spot
+				elif bmode == "leap":
+					var u := minf(btime / 1.0, 1.0)
+					bx = lerpf(bsx, bvy, u)
+					by = fy - sin(u * PI) * 300.0
+					if u >= 1.0:
+						by = fy
+						_waves()
+						bn += 1
+						_mode("open" if bn % 2 == 0 else "aim")
+				elif bmode == "open" and btime >= 2.0:
+					_mode("aim")
+			1:  # tome: rains pages, swoops, rests on the floor
+				if bmode == "hover":
+					bx = move_toward(bx, near, 220.0 * DT)
+					for at in [0.5, 1.0, 1.5]:
+						if _beat(at, rate):
+							shots.append([bx, by, 0.0, 300.0, 1])
+							events.append("spit")
+					if btime >= 2.0:
+						_mode("swoop")
+						bvy = _far_side()
+				elif bmode == "swoop":
+					var u := minf(btime / 1.5, 1.0)
+					bx = lerpf(bsx, bvy, u)
+					by = lerpf(bsy, fy, sin(u * PI / 2.0))
+					if u >= 1.0:
+						_mode("open")
+				elif bmode == "open" and btime >= 1.7:
+					_mode("rise")
+				elif bmode == "rise":
+					by = lerpf(bsy, fy - 300.0, minf(btime / 0.8, 1.0))
+					if btime >= 0.8:
+						_mode("hover")
+			2:  # lantern: spits fire, then tires and sinks
+				if bmode == "hover":
+					by = fy - 110.0 + sin(btime * 4.0) * 24.0
+					for at in [0.5, 0.95, 1.4]:
+						if _beat(at, rate):
+							_throw(Vector2(bx, by - 80.0), 310.0)
+					if btime >= 2.0:
+						_mode("open")
+				elif bmode == "open":
+					by = move_toward(by, fy, 260.0 * DT)
+					if btime >= 2.4:
+						_mode("move")
+						bvy = _far_side()
+				elif bmode == "move":
+					if bsx == bx and btime <= DT * rate * 1.5:
+						bvy = _far_side()
+					var u := minf(btime / 0.9, 1.0)
+					bx = lerpf(bsx, bvy, u)
+					by = lerpf(bsy, fy - 110.0, u) - sin(u * PI) * 150.0
+					if u >= 1.0:
+						_mode("hover")
+			3:  # scribble: charges along floor or ceiling, rests, swaps
+				var home: float = fy if bsurf > 0.0 else CEILING + boss_size().y
+				if bmode == "charge":
+					if btime <= DT * rate * 1.5:
+						bvy = _far_side()
+					by = home
+					bx = move_toward(bx, bvy, 430.0 * rate * DT)
+					if absf(bx - bvy) < 1.0:
+						_mode("open")
+				elif bmode == "open" and btime >= 2.0:
+					bsurf = -bsurf
+					_mode("leap")
+				elif bmode == "leap":
+					var u := minf(btime / 1.0, 1.0)
+					var to: float = fy if bsurf > 0.0 else CEILING + boss_size().y
+					by = lerpf(bsy, to, u)
+					if _beat(0.45, rate):
+						_throw(Vector2(bx, by - 46.0), 260.0)
+					if u >= 1.0:
+						by = to
+						_mode("charge")
+			_:  # the great eraser: hunts, slams, sticks
+				if bmode == "hover":
+					bx = move_toward(bx, near, 380.0 * rate * DT)
+					if btime >= 1.5:
+						bvy = 0.0
+						_mode("slam")
+				elif bmode == "slam":
+					bvy += 3600.0 * DT
+					by = minf(by + bvy * DT, fy)
+					if by >= fy:
+						_waves()
+						_mode("open")
+				elif bmode == "open" and btime >= 1.7:
+					_mode("rise")
+				elif bmode == "rise":
+					by = lerpf(bsy, fy - 250.0, minf(btime / 0.8, 1.0))
+					if btime >= 0.8:
+						_mode("hover")
+	_boss_contact(type)
+	_step_shots(a)
+
+func _boss_contact(type: int) -> void:
+	if bmode == "intro":
+		return
+	var me := body().grow(-3)
+	var r := boss_rect()
+	if not r.intersects(me):
+		return
+	var open := bmode == "open"
+	var feet := y + HH * g
+	var from_above := vy > 0.0 and (feet < r.get_center().y if g > 0.0 else feet > r.get_center().y)
+	if dash > 0.0:
+		if type == 2 and open:
+			dash = 0.0
+			vx = -face * 330.0
+			vy = -420.0
+			lock = 0.2
+			_hit_boss()
+	elif from_above:
+		vy = -720.0
+		grounded = false
+		held = false
+		dash_ready = true
+		flip_ready = true
+		if bmode != "hit" and (open or (type == 1 and bmode in ["hover", "swoop"])):
+			_hit_boss()
+		else:
+			events.append("bounce")
+	elif not bmode in ["hit", "open"]:
+		_hurt()
+
+func _hit_boss() -> void:
+	bhp -= 1
+	dash_ready = true
+	shots = []
+	invuln = maxf(invuln, 0.8)
+	if bhp <= 0:
+		_mode("dead")
+		events.append("boss_down")
+	else:
+		_mode("hit")
+		events.append("boss_hit")
+
+func _hurt() -> void:
+	if invuln > 0.0:
+		return
+	invuln = 1.2
+	vx = -face * 320.0
+	vy = -380.0
+	lock = 0.18
+	grounded = false
+	events.append("hurt")
+
+func _step_shots(a: float) -> void:
+	var me := body().grow(-3)
+	var keep := []
+	for s in shots:
+		s[0] += s[2] * DT
+		s[1] += s[3] * DT
+		var hit: Rect2 = Rect2(s[0] - 17, s[1] - 34, 34, 34) if s[4] == 0 else Rect2(s[0] - 11, s[1] - 11, 22, 22)
+		if bhp > 0 and hit.intersects(me) and dash <= 0.0:
+			_hurt()
+			continue
+		if s[0] > a - 40.0 and s[0] < a + ARENA + 40.0 and s[1] > -60.0 and s[1] < level.boss.floor + 4.0:
+			keep.append(s)
+	shots = keep

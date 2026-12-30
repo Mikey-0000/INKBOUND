@@ -41,6 +41,7 @@ SONGS = {
     'w1': (126, 62, [(0, 4, 7), (5, 9, 12), (2, 5, 9), (7, 11, 14)], 'marimba', 0.16, 1.0),
     'w2': (112, 55, [(0, 3, 7, 10), (5, 8, 12, 15), (-2, 2, 5, 8), (3, 7, 10, 14)], 'square', 0.2, 0.8),
     'w3': (84, 64, [(0, 4, 7, 11), (-3, 0, 4, 7), (2, 6, 9, 13), (-5, -1, 2, 6)], 'bell', 0.0, 0.6),
+    'boss': (168, 50, [(0, 3, 6), (1, 4, 7), (0, 3, 6), (-2, 1, 5)], 'square', 0.0, 1.5),
     'w4': (152, 52, [(0, 3, 7), (0, 3, 7), (-4, 0, 3), (-2, 2, 5)], 'square', 0.0, 1.3),
 }
 
@@ -87,6 +88,11 @@ def sfx():
     s('page', [(i * 0.09, tone(note(n), 0.5, 'bell', decay=5), 0.35) for i, n in enumerate((72, 76, 79, 84))], 0.8)
     s('post', [(0, tone(note(67), 0.2, 'marimba', decay=8), 0.5), (0.12, tone(note(74), 0.35, 'marimba', decay=6), 0.5)], 0.5)
     s('hurt', [(0, tone(260, 0.3, 'square', decay=8, bend=-1.0), 0.5)], 0.32)
+    s('boss_start', [(i * 0.22, tone(note(n), 0.6, 'square', decay=4), 0.4) for i, n in enumerate((43, 44, 38))], 1.2)
+    s('boss_hit', [(0, tone(160, 0.35, 'square', decay=9, bend=-0.7), 0.6), (0, hiss(0.18, 18), 0.4), (0.06, tone(note(84), 0.3, 'bell', decay=10), 0.3)], 0.42)
+    s('boss_down', [(i * 0.11, tone(200 - i * 16, 0.4, 'square', decay=8, bend=-0.6), 0.45) for i in range(7)] + [(0.8, tone(note(72), 0.8, 'bell', decay=3), 0.4)], 1.7)
+    s('slam', [(0, tone(70, 0.4, decay=9, bend=-0.5), 0.8), (0, hiss(0.3, 12, False), 0.3)], 0.42)
+    s('spit', [(0, tone(520, 0.16, 'square', decay=16, bend=-0.5), 0.25)], 0.18)
     s('win', [(i * 0.14, tone(note(n), 0.8, 'marimba', decay=4), 0.45) for i, n in enumerate((60, 64, 67, 72, 76, 72, 79))], 1.8)
 
 os.makedirs('audio', exist_ok=True)

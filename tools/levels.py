@@ -24,6 +24,24 @@ class L:
     def hint(s, x, text): s.d['hints'].append([x, text])
     def door(s, x, y=FLOOR): s.d['door'] = [x, y]; s.d['width'] = x + 260
 
+def arena(l, hp=3):
+    """A boss room on the end of the level; the exit is behind the boss."""
+    dx, fy = l.d['door']
+    a = dx - 40
+    end = max(r[0] + r[2] for r in l.d['solids'] if r[1] == fy and r[0] <= dx <= r[0] + r[2])
+    if end < a + 1280:
+        l.ground(end, a + 1280, fy)
+    l.post(a - 80, fy)
+    w = l.d['world']
+    if w == 1:
+        l.bounce(a + 250, fy); l.bounce(a + 1030, fy)
+    if w == 3:
+        l.block(a, 0, 1280, 70)
+    l.d['boss'] = dict(type=w, arena=a, floor=fy, hp=hp)
+    l.d['door'] = [a + 1150, fy]
+    l.d['width'] = a + 1280
+    return l.d
+
 def inkwood():
     l = L(0, 'The Inkwood', 'Stomp the grumps. Ride the clouds.', {})
     l.hint(0, 'A / D to run, Space to jump. Land on grumps to squash them.')
@@ -40,7 +58,7 @@ def inkwood():
     l.slide(4480, 420, 4760, 420, 150, 4.5); l.ground(4880, 5500); l.thorns(5060, 100); l.walker(5260, 100, speed=100)
     l.bounce(5420); l.block(5520, 340, 160, 440); l.page(5420, 190); l.inks(5420, 5420, 260, 1)
     l.ground(5680, 6250); l.door(6050)
-    return l.d
+    return arena(l)
 
 def floorboards():
     l = L(1, 'The Moonlit Keep', 'Spread your cape to glide.', dict(glide=True))
@@ -55,7 +73,7 @@ def floorboards():
     l.inks(4560, 5200, 330, 8, -40); l.flyer(4850, 520, 60)
     l.ground(5300, 5750); l.walker(5520, 130); l.bounce(5700); l.block(5800, 320, 180, 460); l.page(5700, 170)
     l.ground(5980, 6500); l.thorns(6120, 80); l.door(6350)
-    return l.d
+    return arena(l)
 
 def afterhours():
     l = L(2, 'After Hours', 'Wall jumps and ink dashes under a red moon.', dict(walljump=True, dash=True))
@@ -71,7 +89,7 @@ def afterhours():
     l.block(4230, 200, 90, 400); l.ground(4100, 4230, 700); l.block(4440, 260, 120, 520)
     l.ground(4700, 5200, 500); l.walker(4950, 160, 500, 120); l.flyer(5300, 380, 40)
     l.ground(5600, 5900, 540); l.ground(6250, 6800, 540); l.thorns(5750, 70, 540); l.page(6080, 340); l.door(6600, 540)
-    return l.d
+    return arena(l)
 
 def dreamwalker():
     l = L(3, 'Dreamwalker', 'Which way is down tonight?', dict(flip=True))
@@ -87,7 +105,7 @@ def dreamwalker():
     l.thorns(4500, 200); l.inks(4300, 4500, 120, 4); l.ground(5050, 5500); l.thorns(5050, 90)
     l.block(5300, 0, 500, 70); l.thorns(5380, 120); l.page(5750, 330); l.slide(5650, 420, 5900, 420, 150, 4.0)
     l.ground(6050, 6600); l.door(6400)
-    return l.d
+    return arena(l)
 
 def clockwork():
     l = L(4, 'The Clockwork Eraser', 'Everything you know. Do not stop.', dict(glide=True, walljump=True, dash=True))
@@ -102,7 +120,7 @@ def clockwork():
     l.slide(4970, 500, 5300, 500, 170, 3.6); l.flyer(5180, 340, 80); l.ground(5440, 5900); l.thorns(5600, 100); l.walker(5820, 60)
     l.ground(6250, 6650); l.page(6080, 380); l.inks(5950, 6200, 450, 4, 60)
     l.bounce(6560); l.block(6660, 340, 140, 440); l.ground(7150, 7900); l.inks(6850, 7100, 300, 5); l.door(7700)
-    return l.d
+    return arena(l, 4)
 
 def build(root):
     for i, d in enumerate([f() for f in (inkwood, floorboards, afterhours, dreamwalker, clockwork)]):

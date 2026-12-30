@@ -26,6 +26,12 @@ var _next_sfx := 0
 var _dash := false
 var _flip := false
 var _respawn_wait := 0.0
+var freeze := 0          ## hit-stop frames
+var slow := 0.0          ## slow motion after a boss falls
+var _tick := 0
+const BOSS_NAMES := ["The Acorn King", "Baron von Tome", "The Lantern Lord", "The Scribble Monster", "The Great Eraser"]
+const BOSS_TIPS := ["Stomp him while he is dizzy.", "Stomp him from above.", "Dash into him when his tongue is out.", "Flip with him. Stomp when he rests.", "Stomp the key while he is stuck."]
+const STOP := {"stomp": 4, "hurt": 7, "boss_hit": 11, "boss_down": 26}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -115,6 +121,8 @@ func load_world(w: int) -> void:
 	check = Vector2(sim.level.spawn[0], sim.level.spawn[1])
 	check_index = -1
 	_respawn_wait = 0.0
+	freeze = 0
+	slow = 0.0
 	view.build()
 
 func play(w: int) -> void:
@@ -123,6 +131,8 @@ func play(w: int) -> void:
 	state = "play"
 	music("w%d" % w)
 	ui.hud()
+	ui.reveal()
+	ui.banner(NAMES[w], sim.level.subtitle)
 
 func toggle_reduced() -> void:
 	reduced = not reduced
@@ -138,6 +148,9 @@ func set_pause(on: bool) -> void:
 func respawn() -> void:
 	sim.spawn(check)
 	view.snap_camera()
+	ui.reveal()
+	if sim.level.has("boss") and sim.bhp > 0:
+		music("w%d" % world)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state != "play":
@@ -154,6 +167,14 @@ func _physics_process(_delta: float) -> void:
 		_dash = false
 		_flip = false
 		return
+	if freeze > 0:
+		freeze -= 1
+		return
+	_tick += 1
+	if slow > 0.0:
+		slow -= Sim.DT
+		if _tick % 3 != 0:
+			return
 	play_time += Sim.DT
 	if _respawn_wait > 0.0:
 		_respawn_wait -= Sim.DT
@@ -168,6 +189,15 @@ func _physics_process(_delta: float) -> void:
 	for e in sim.events:
 		sound(e)
 		view.burst(e)
+		if not reduced:
+			freeze = maxi(freeze, STOP.get(e, 0))
+		if e == "boss_start":
+			hp = 3
+			music("boss")
+			ui.banner(BOSS_NAMES[world], BOSS_TIPS[world], true)
+		elif e == "boss_down":
+			slow = 0.0 if reduced else 0.7
+			music("w%d" % world)
 		if e == "hurt":
 			hp -= 1
 			if hp <= 0:
@@ -205,7 +235,7 @@ func _collect() -> void:
 			sound("post")
 			view.sparkle(c + Vector2(0, -60), Color("fff1a0"))
 	var door := Vector2(lv.door[0], lv.door[1] - 50)
-	if me.distance_to(door) < 55:
+	if sim.bhp <= 0 and me.distance_to(door) < 55:
 		state = "done"
 		sound("win")
 		cleared[world] = true

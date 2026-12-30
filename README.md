@@ -14,6 +14,17 @@ Same courier, same game, but every chapter is drawn from scratch in its own art 
 | 4. Dreamwalker | child's crayon drawing | gravity flip |
 | 5. The Clockwork Eraser | cut-paper craft | a chase using your moves |
 
+## Bosses
+Each chapter ends in a boss room, and each boss is beaten with that chapter's move.
+
+| Chapter | Boss | How to hurt it |
+|---|---|---|
+| 1 | The Acorn King | stomp him while he is dizzy |
+| 2 | Baron von Tome | stomp him from above, using the springs |
+| 3 | The Lantern Lord | dash into him when his tongue is out |
+| 4 | The Scribble Monster | flip gravity and stomp when he rests |
+| 5 | The Great Eraser | stomp the key while he is stuck |
+
 ## Controls
 | Action | Keyboard | Controller |
 |---|---|---|
@@ -29,7 +40,7 @@ Same courier, same game, but every chapter is drawn from scratch in its own art 
     cd tools && python3 ui_art.py          # menu paper
     cd tools/styles && python3 build.py    # backdrops, courier, enemies, items
     godot --headless --import .
-    godot --headless -s tests/solve.gd                    # every page and exit is reachable
+    godot --headless -s tests/solve.gd                    # every page, boss and exit is beatable
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving
     godot --headless --export-release Web build/web/index.html
 

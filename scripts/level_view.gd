@@ -9,6 +9,11 @@ var parts: Array = []
 var motes: Array = []
 var squash := 0.0
 var shake := 0.0
+var flash := 0.0
+var punch := 0.0
+var pop := 0.0          ## door arriving after a boss falls
+var _step := 0.0
+var _poof := Vector2.ZERO
 var dead := false
 var trail: Array = []
 var _tex := {}
@@ -21,6 +26,7 @@ const WALKER_SCALE := [0.42, 0.6667, 0.42, 0.42, 0.38]
 const WALKER_PIVOT := [Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.975)]
 const FLYER_SCALE := [0.42, 0.6667, 0.42, 0.42, 0.42]
 const PAPER := [Color("fff6dc"), Color("b8a8e0"), Color("f6ead0"), Color("fffdf4"), Color("f6e4c0")]
+const ACCENT := [Color("f2c23a"), Color("e8a03a"), Color("d8432f"), Color("ee4a3c"), Color("e87a96")]
 const DUST := [Color("140d14"), Color("8a76c0"), Color("e8553a"), Color("8a6a50"), Color("e8c48a")]
 const GHOST := [Color(1, 0.95, 0.8), Color(0.75, 0.4, 1), Color(1, 0.55, 0.5), Color(0.55, 0.75, 1), Color(1, 0.85, 0.55)]
 
@@ -60,6 +66,9 @@ func build() -> void:
 	parts.clear()
 	trail.clear()
 	dead = false
+	flash = 0.0
+	punch = 0.0
+	pop = 0.0
 	snap_camera()
 
 func snap_camera() -> void:
@@ -68,6 +77,9 @@ func snap_camera() -> void:
 
 func _cam_target() -> float:
 	var sim: Sim = game.sim
+	var lv := sim.level
+	if lv.has("boss") and sim.x > lv.boss.arena + 60.0 and (sim.bmode != "wait" or sim.bhp <= 0):
+		return lv.boss.arena
 	return clampf(sim.x - 520.0 + sim.face * 70.0, 0.0, float(sim.level.width) - 1280.0)
 
 func _process(delta: float) -> void:
@@ -79,6 +91,15 @@ func _process(delta: float) -> void:
 		cam = lerpf(cam, _cam_target(), 1.0 - exp(-7.0 * delta))
 	squash = move_toward(squash, 0.0, delta * 2.6)
 	shake = move_toward(shake, 0.0, delta * 30.0)
+	flash = move_toward(flash, 0.0, delta * 3.0)
+	punch = move_toward(punch, 0.0, delta * 0.35)
+	pop = move_toward(pop, 0.0, delta * 2.0)
+	scale = Vector2.ONE * (1.0 + punch)
+	position = -Vector2(640, 360) * punch
+	_step -= delta
+	if game.state == "play" and not dead and sim.grounded and absf(sim.vx) > 200.0 and _step <= 0.0:
+		_step = 0.16
+		_puff(Vector2(sim.x - sim.face * 14.0, sim.y + Sim.HH * sim.g), PAPER[sim.level.world], 2, 70, -40, 7)
 	for p in parts:
 		p.pos += p.vel * delta
 		p.vel.y += p.grav * delta
@@ -122,6 +143,23 @@ func burst(kind: String) -> void:
 		"hurt":
 			_puff(Vector2(sim.x, sim.y), Color("ef4a32"), 18, 300, 600, 8)
 			shake = 0.0 if game.reduced else 10.0
+			flash = 0.0 if game.reduced else 0.4
+		"slam":
+			shake = 0.0 if game.reduced else 14.0
+			_puff(Vector2(sim.bx, sim.level.boss.floor), PAPER[sim.level.world], 24, 420, 700, 12)
+		"boss_start":
+			shake = 0.0 if game.reduced else 12.0
+		"boss_hit", "boss_down":
+			var at := sim.boss_rect().get_center()
+			_poof = at
+			shake = 0.0 if game.reduced else 18.0
+			flash = 0.0 if game.reduced else 0.7
+			punch = 0.0 if game.reduced else 0.06
+			_puff(at, ACCENT[sim.level.world], 30, 620, 500, 14)
+			_puff(at, PAPER[sim.level.world], 20, 420, 300, 10)
+			if kind == "boss_down":
+				pop = 1.0
+				_puff(at, ACCENT[sim.level.world], 70, 900, 600, 18)
 
 func die() -> void:
 	dead = true
@@ -166,6 +204,7 @@ func _draw() -> void:
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 	draw_texture(art("sky"), Vector2.ZERO)
 	_layer("far", 0.15)
+	_draw_scenery(w)
 	_layer("mid", 0.45, 0.0)
 	var o := Vector2(-cam, 0) + jitter
 	if w == 1:
@@ -173,7 +212,8 @@ func _draw() -> void:
 	var vis := Rect2(cam - 200, -200, 1680, 1200)
 	# goal, checkpoints
 	var door := Vector2(lv.door[0], lv.door[1])
-	_sprite(art("door"), door + o + Vector2(0, 4))
+	if sim.bhp <= 0:
+		_sprite(art("door"), door + o + Vector2(0, 4), Vector2(1.0 + pop * 0.3, 1.0 - pop * 0.5))
 	for i in lv.checkpoints.size():
 		_sprite(art("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
 	for i in lv.solids.size():
@@ -215,6 +255,14 @@ func _draw() -> void:
 			_sprite(art("walker_%d" % frame), p + o + Vector2(0, 3), Vector2(f, bob) * WALKER_SCALE[w], WALKER_PIVOT[w])
 	var scale: float = HERO_SCALE[w]
 	var pivot: Vector2 = HERO_PIVOT[w]
+	if lv.has("boss"):
+		_draw_boss(o)
+	if sim.dash > 0.0 or sim.vy < -850.0:
+		var dir := Vector2(sim.vx, sim.vy * sim.g).normalized()
+		for i in 7:
+			var off := dir.orthogonal() * (i - 3) * 13.0
+			var at := Vector2(sim.x, sim.y) + o + off - dir * (30.0 + fposmod(i * 37.0 + clock * 400.0, 50.0))
+			draw_line(at, at - dir * 46.0, Color(PAPER[w], 0.8), 3.0)
 	for t in trail:
 		_sprite(art(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(t[2], t[3]) * scale, pivot, Color(GHOST[w], t[4] * 1.6))
 	if game.state in ["play", "done"] and not dead and (sim.invuln <= 0.0 or int(clock * 14.0) % 3 != 0):
@@ -225,6 +273,8 @@ func _draw() -> void:
 	if lv.has("chase") and game.state == "play":
 		_draw_eraser(o)
 	_layer("near", 1.2, [20.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
+	if flash > 0.0:
+		draw_rect(Rect2(-40, -40, 1360, 800), Color(1, 0.97, 0.9, flash * 0.6))
 	# chalk signs
 	var font := preload("res://fonts/PatrickHand-Regular.ttf")
 	for h in lv.hints:
@@ -232,7 +282,7 @@ func _draw() -> void:
 		if game.state == "play" and x > -700 and x < 1280:
 			var width := font.get_string_size(h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 			var at := Vector2(clampf(x, 30, 1250 - width) if sim.x >= h[0] - 200 else x, 160)
-			if sim.x >= h[0] - 200 and sim.x < h[0] + 620:
+			if sim.x >= h[0] - 200 and sim.x < h[0] + 620 and not sim.boss_active() and not game.ui.card.visible:
 				draw_style_box(_note(), Rect2(at - Vector2(26, 40), Vector2(width + 56, 66)))
 				draw_string(font, at, h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("140d14"))
 
@@ -242,7 +292,84 @@ func _note() -> StyleBoxTexture:
 	s.set_texture_margin_all(16)
 	return s
 
+## A small moving thing behind the action, different in every world.
+func _draw_scenery(w: int) -> void:
+	var t := 0.0 if game.reduced else clock
+	var f := int(t * 6.0) % 2
+	var tex_c := art("critter%d" % f)
+	match w:
+		0:  # notes bobbing to the music
+			for i in 6:
+				var p := Vector2(fposmod(i * 260.0 - cam * 0.3 + t * 30.0, 1500.0) - 100.0, 200.0 + (i % 3) * 60.0 - absf(sin(t * 4.8 + i)) * 34.0)
+				_sprite(tex_c, p, Vector2.ONE * 0.8, Vector2(0.5, 0.5), Color(1, 1, 1, 0.75), sin(t * 4.8 + i) * 0.2)
+		1:  # a flock of bats across the moon
+			for i in 9:
+				var p := Vector2(fposmod(-t * 110.0 - i * 47.0 - cam * 0.2, 1900.0) - 200.0, 150.0 + sin(t * 3.0 + i * 1.3) * 26.0 + (i % 4) * 22.0)
+				_sprite(art("critter%d" % (int(t * 9.0 + i) % 2)), (p / 3.0).floor() * 3.0, Vector2.ONE * (0.6667 if i % 2 else 1.0), Vector2(0.5, 0.5))
+		2:  # a great carp swimming the sky
+			var head := fposmod(t * 90.0 - cam * 0.1, 2100.0) - 300.0
+			for i in range(13, -1, -1):
+				var x := head - i * 34.0
+				var p := Vector2(x, 210.0 + sin(x * 0.012 + t) * 60.0)
+				_sprite(art("critter%d" % (i % 2)), p, Vector2.ONE * (1.1 - i * 0.05), Vector2(0.5, 0.5), Color(1, 1, 1, 0.92), cos(x * 0.012 + t) * 0.6)
+		3:  # doodled birds
+			for i in 5:
+				var p := Vector2(fposmod(i * 330.0 + t * 60.0 - cam * 0.25, 1600.0) - 150.0, 150.0 + (i % 3) * 55.0 + sin(t * 2.0 + i) * 12.0)
+				_sprite(art("critter%d" % (int(t * 4.0 + i) % 2)), p, Vector2.ONE, Vector2(0.5, 0.5))
+		4:  # spinning paper gears
+			for i in 5:
+				var p := Vector2(fposmod(i * 360.0 - cam * 0.3, 1800.0) - 200.0, 170.0 + (i % 2) * 190.0)
+				_sprite(art("critter0"), p, Vector2.ONE * (0.8 + (i % 3) * 0.4), Vector2(0.5, 0.5), Color.WHITE, t * (0.8 if i % 2 else -0.6))
+
+func _draw_boss(o: Vector2) -> void:
+	var sim: Sim = game.sim
+	var lv := sim.level
+	for s in sim.shots:
+		var f := int(clock * 10.0) % 2
+		var at := Vector2(s[0], s[1]) + o
+		if int(s[4]) == 0:
+			_sprite(art("wave%d" % f), at + Vector2(0, 2), Vector2(signf(s[2]), 1), Vector2(0.5, 0.97))
+		else:
+			_sprite(art("shot%d" % f), at, Vector2.ONE, Vector2(0.5, 0.5))
+	if sim.bhp <= 0:
+		return
+	var type := int(lv.boss.type)
+	var frame := "idle%d" % (int(clock * 4.0) % 2)
+	match sim.bmode:
+		"open": frame = "open"
+		"hit": frame = "hurt"
+		"leap", "swoop", "slam", "charge": frame = "attack"
+		"intro": frame = "attack" if int(sim.btime * 5.0) % 2 == 0 else "idle0"
+		"hover":
+			if not sim.shots.is_empty():
+				frame = "attack"
+	var breathe := 1.0 + sin(clock * 6.0) * 0.025
+	var size := Vector2(1.0 / breathe, breathe)
+	if type == 1:
+		size = Vector2.ONE
+	var pivot := Vector2(0.5, float(300) / 320.0)
+	var mod := Color.WHITE
+	if sim.bmode == "hit" and int(clock * 18.0) % 2 == 0:
+		mod = Color(1, 0.55, 0.55)
+	var at := Vector2(sim.bx, sim.by) + o
+	if sim.bmode == "intro":
+		at.y -= maxf(0.0, 1.0 - sim.btime) * 500.0 * (-1.0 if type == 3 and sim.bsurf < 0 else 1.0)
+	if type == 3:
+		var up := sim.bsurf < 0.0
+		if sim.bmode == "leap" and sim.btime < 0.5:
+			up = not up
+		if up:
+			at.y -= sim.boss_size().y
+			size.y = -size.y
+	if type == 0 and sim.bmode != "leap":
+		draw_set_transform(Vector2(sim.bx, lv.boss.floor) + o, 0, Vector2(1, 0.2))
+		draw_circle(Vector2.ZERO, 90, Color(0, 0, 0, 0.25))
+		draw_set_transform(Vector2.ZERO)
+	_sprite(art("boss_" + frame), at, size, pivot, mod)
+
 func _draw_particle(w: int, at: Vector2, r: float, col: Color, vel: Vector2) -> void:
+	if r < 1.0:
+		return
 	match w:
 		1:  # square pixels
 			var q := maxf(3.0, floorf(r / 3.0) * 3.0)

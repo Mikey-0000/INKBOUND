@@ -42,7 +42,18 @@ func _run() -> void:
 		await frames(10)
 		check(g.sim.t == t, "chapter %d pause stops the world" % (w + 1))
 		g.set_pause(false)
-		g.sim.spawn(Vector2(lv.door[0], lv.door[1]))
+		var a: float = lv.boss.arena
+		var fy: float = lv.boss.floor
+		g.sim.spawn(Vector2(lv.door[0], fy))
+		g.sim.invuln = 99.0
+		await frames(3)
+		check(g.state == "play", "chapter %d exit is locked while the boss stands" % (w + 1))
+		check(g.sim.boss_active() and g.hp == 3, "chapter %d boss fight starts with full hearts" % (w + 1))
+		g.sim.y = 900.0
+		await frames(90)
+		check(g.sim.bmode == "wait" and g.sim.bhp == g.sim.boss_max(), "chapter %d boss resets after a fall" % (w + 1))
+		g.sim.bhp = 0
+		g.sim.spawn(Vector2(lv.door[0], fy))
 		await frames(3)
 		check(g.state == "done" and g.cleared[w], "chapter %d door completes" % (w + 1))
 	var cfg := ConfigFile.new()

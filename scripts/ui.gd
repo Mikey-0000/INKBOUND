@@ -10,6 +10,9 @@ var game
 var root: Control
 var overlay: ColorRect
 var hud_draw: Control
+var card: TitleCard
+var wipe: ColorRect
+var _wipe := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -50,8 +53,32 @@ void fragment() {
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	card = TitleCard.new()
+	card.game = game
+	add_child(card)
+	wipe = ColorRect.new()
+	wipe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var w := ShaderMaterial.new()
+	w.shader = preload("res://scripts/wipe.gdshader")
+	wipe.material = w
+	wipe.visible = false
+	add_child(wipe)
+
+## Uncover the screen with this world's own transition.
+func reveal() -> void:
+	_wipe = 1.0
+	wipe.visible = true
+	var m: ShaderMaterial = wipe.material
+	m.set_shader_parameter("style", game.world)
+	m.set_shader_parameter("p", 1.0)
+
+func banner(title: String, sub: String, boss := false) -> void:
+	card.show_card(title, sub, game.world, boss)
 
 func _clear() -> void:
+	if card and game.state != "play":
+		card.hide_card()
 	for c in root.get_children():
 		root.remove_child(c)
 		c.queue_free()
@@ -170,16 +197,12 @@ func hud() -> void:
 	hud_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_draw.draw.connect(_draw_hud)
 	root.add_child(hud_draw)
-	var banner := _label(game.NAMES[game.world], 70, Vector2(0, 230), 1280, TITLE, Color("fff1d6"), 20)
-	var sub := _label(game.sim.level.subtitle, 32, Vector2(0, 320), 1280, HAND, Color("fff1d6"), 10)
-	for l in [banner, sub]:
-		if game.play_time > 1.0:
-			l.visible = false
-		var t: Tween = l.create_tween()
-		t.tween_interval(1.8)
-		t.tween_property(l, "modulate:a", 0.0, 0.6)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _wipe > 0.0:
+		_wipe = maxf(0.0, _wipe - delta / 0.75)
+		(wipe.material as ShaderMaterial).set_shader_parameter("p", _wipe)
+		wipe.visible = _wipe > 0.0
 	var mat: ShaderMaterial = overlay.material
 	mat.set_shader_parameter("style", game.sim.level.world)
 	mat.set_shader_parameter("frame", 0.0 if game.reduced else floorf(Time.get_ticks_msec() / 83.0))
@@ -187,6 +210,24 @@ func _process(_delta: float) -> void:
 		hud_draw.queue_redraw()
 
 func _draw_hud() -> void:
+	var sim: Sim = game.sim
+	if sim.boss_active():
+		var w: int = game.world
+		var n := sim.boss_max()
+		var font: Font = TitleCard.FONTS[w]
+		var size: int = [30, 16, 30, 30, 26][w]
+		var name: String = game.BOSS_NAMES[w]
+		var tw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var at := Vector2(640, 672)
+		hud_draw.draw_string_outline(font, at + Vector2(-tw / 2, -14), name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, INK)
+		hud_draw.draw_string(font, at + Vector2(-tw / 2, -14), name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("fff1d6"))
+		var seg := 420.0 / n
+		var frame: Color = [Color("f3dfb4"), Color("e8a03a"), Color("f1e6cc"), Color("ffffff"), Color("f4cd62")][w]
+		var fill: Color = [Color("d8402c"), Color("e0324a"), Color("c8372d"), Color("ee4a3c"), Color("e87a96")][w]
+		hud_draw.draw_rect(Rect2(at.x - 218, at.y - 4, 436, 28), INK)
+		hud_draw.draw_rect(Rect2(at.x - 214, at.y, 428, 20), frame)
+		for i in n:
+			hud_draw.draw_rect(Rect2(at.x - 210 + i * seg + 2, at.y + 4, seg - 4, 12), fill if i < sim.bhp else Color(0, 0, 0, 0.35))
 	for i in 3:
 		var t: Texture2D = game.view.art("heart%d" % (1 if i < game.hp else 0))
 		hud_draw.draw_texture(t, Vector2(26 + i * 58, 20 + (sin(game.view.clock * 5.0) * 2.0 if game.hp == 1 else 0.0)))

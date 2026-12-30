@@ -1,6 +1,7 @@
 """Writes each world's art set into art/w<n>/."""
 import os, sys, importlib
 from common import *
+import bosses
 
 def build(world, root):
     m = importlib.import_module(f'w{world}')
@@ -19,4 +20,4 @@ def build(world, root):
 
 if __name__ == '__main__':
     for w in ([int(a) for a in sys.argv[1:]] or range(5)):
-        build(w, '../..'); print('world', w + 1)
+        build(w, '../..'); bosses.build(w, '../..'); print('world', w + 1)
