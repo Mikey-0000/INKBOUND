@@ -6,6 +6,7 @@ var game
 var cam := 0.0
 var cam_y := 0.0
 var grove: GroveView
+var reactive: Reactive
 var restored := 0.0              ## seconds since the paint lantern was lit
 var director := CameraDirector.new()
 var hero := HeroAnim.new()      ## chapters 2-5
@@ -54,6 +55,7 @@ func art(n: String) -> Texture2D:
 func _ready() -> void:
 	fx = Fx.new(self)
 	grove = GroveView.new(self)
+	reactive = Reactive.new(self)
 	_add = Node2D.new()
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -86,6 +88,10 @@ func build() -> void:
 	restored = 0.0
 	if game.sim.level.has("grove"):
 		grove.build(game.sim.level)
+		reactive.build(game.sim.level)
+	else:
+		reactive.items.clear()
+		reactive.bits.clear()
 	snap_camera()
 
 func snap_camera() -> void:
@@ -123,6 +129,8 @@ func _process(delta: float) -> void:
 	fx.update(delta)
 	if sim.level.has("grove"):
 		grove.update(delta, sim)
+		if game.state == "play" and not dead:
+			reactive.update(delta, sim, game.reduced)
 		if sim.switches != 0:
 			restored += delta
 	_step -= delta
@@ -167,6 +175,8 @@ func burst(kind: String) -> void:
 	var mid := Vector2(sim.x, sim.y)
 	var feet := Vector2(sim.x, sim.y + Sim.HH * g)
 	var calm: bool = game.reduced
+	if not calm:
+		reactive.event(kind, feet)
 	hero.event(kind)
 	courier.event(kind)
 	if kind == "bounce":
@@ -304,6 +314,8 @@ func _draw() -> void:
 		else:
 			var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
 			_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
+	if lv.has("grove"):
+		reactive.draw(o, view_at, 0.0 if game.reduced else clock)
 	for i in lv.inks.size():
 		if not game.taken.has("i%d" % i):
 			var p := Vector2(lv.inks[i][0], lv.inks[i][1] + sin(clock * 3.0 + i) * 4.0) + o
