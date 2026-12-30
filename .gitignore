@@ -3,3 +3,4 @@ build/
 __pycache__/
 *.tmp
 art_src/templates/
+art_src/courier/
