@@ -63,7 +63,7 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
     cd tools/rig && python3 bake.py && python3 cast.py   # courier and cast animation
     cd tools && python3 ui_art.py          # menu paper
     cd tools/styles && python3 build.py    # backdrops, courier, enemies, items, effects
-    python3 tools/rig/prep_run.py && (cd tools/rig && python3 concept_frames.py && python3 bake.py && python3 chapter_heroes.py)   # the drawn courier, after the style builds
+    python3 tools/rig/prep_nib.py && (cd tools/rig && python3 concept_frames.py && python3 bake.py && python3 chapter_heroes.py)   # the drawn courier, after the style builds
     cd tools && python3 covers.py          # covers for chapters 2 to 5
     godot --headless --import .
     godot --headless -s tests/solve.gd                    # every page is completable, all four difficulties

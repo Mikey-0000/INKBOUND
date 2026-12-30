@@ -9,11 +9,11 @@ def base(state, i):
     if state in ('run', 'start', 'turn'):
         return cf.RUN_PAGES[i % 12]
     if state in ('jump', 'antic'):
-        return cf.RUN_PAGES[4]
+        return cf.RUN_PAGES[3]
     if state in ('apex', 'glide', 'dash'):
-        return cf.RUN_PAGES[5]
+        return cf.RUN_PAGES[4]
     if state in ('fall', 'skid'):
-        return cf.RUN_PAGES[11]
+        return cf.RUN_PAGES[10]
     if state == 'victory':
         return cf.FRONT
     return cf.SIDE

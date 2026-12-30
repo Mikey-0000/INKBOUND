@@ -10,29 +10,27 @@ from import_frames import clear
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 W, H, FEET = 648, 494, (324, 456)
-STAND = 372                                            # standing height on the canvas
+STAND = 392                                            # standing height on the canvas
 
-def beret_x(im):
-    a = np.asarray(im)[:im.height // 2]
-    purple = (a[..., 3] > 0) & (a[..., 2].astype(int) > a[..., 1] + 6) & (a[..., 0] < 140)
-    return np.nonzero(purple)[1].mean()
+def face_x(im):
+    """The cream face, used to hold the head in the same place between drawings."""
+    a = np.asarray(im).astype(int)[:int(im.height * .65)]
+    cream = (a[..., 3] > 0) & (a[..., 0] > 230) & (a[..., 1] > 215) & (a[..., 2] > 170) & (a[..., 2] < 232)
+    cream[:int(im.height * .2)] = False                       # not the pen nib
+    return np.nonzero(cream)[1].mean()
 
-def figure(box):
-    sheet = Image.open(f'{ROOT}/art_src/reference/courier_model_sheet.png').convert('RGB').crop(box)
-    a = np.array(sheet)
-    r, b = a[..., 0].astype(int), a[..., 2].astype(int)
-    band = np.zeros(r.shape, bool); band[int(a.shape[0] * .965):] = True      # the drawn ground shadow
-    a[band & (a.mean(-1) > 105) & (r - b < 75)] = a[0, 0]
-    c = np.array(clear(Image.fromarray(a).convert('RGBA')))
+def design():
+    """The single approved design picture, used for every standing state."""
+    c = np.array(clear(Image.open(f'{ROOT}/art_src/reference/nib_design.png').convert('RGBA')))
     lab, n = ndimage.label(c[..., 3] > 0)
     c[..., 3][lab != 1 + np.argmax(ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1)))] = 0
     im = Image.fromarray(c)
     return im.crop(im.getbbox())
 
-strip = Image.open(f'{ROOT}/art_src/run/run.png').convert('RGBA')
+strip = Image.open(f'{ROOT}/art_src/nib/run.png').convert('RGBA')
 FW = strip.width // 12
 RUN = [strip.crop((i * FW, 0, (i + 1) * FW, strip.height)) for i in range(12)]
-RUN_SCALE = STAND / 319                                 # curl to ground on the run sheet
+RUN_SCALE = STAND / np.median([f.getbbox()[3] - f.getbbox()[1] for f in RUN])
 
 def place(im, scale, anchor_x):
     im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
@@ -40,26 +38,22 @@ def place(im, scale, anchor_x):
     page.paste(im, (round(FEET[0] - anchor_x * scale), FEET[1] - im.height))
     return page
 
-side, front = figure((585, 0, 900, 634)), figure((100, 0, 540, 634))
-side_scale, front_scale = STAND / side.height, STAND / front.height
-# keep the beret in the same place when he goes from standing to running
-HEAD = np.mean([beret_x(f) for f in RUN])
-OFFSET = 14
-run_anchor = HEAD - OFFSET / RUN_SCALE
+side = design()
+side_scale = STAND / side.height
+# keep the face in the same place when he goes from standing to running
+OFFSET = 30
+run_anchor = np.mean([face_x(f) for f in RUN]) - OFFSET / RUN_SCALE
 RUN_PAGES = [place(f, RUN_SCALE, run_anchor) for f in RUN]
-SIDE = place(side, side_scale, beret_x(side) - OFFSET / side_scale)
-FRONT = place(front, front_scale, front.width / 2)
+SIDE = FRONT = place(side, side_scale, face_x(side) - OFFSET / side_scale)
 
 def drawing(name):
     """The frame shown for a whole non-running animation."""
     if name in ('ascent', 'antic', 'bounce'):
-        return RUN_PAGES[4]
+        return RUN_PAGES[3]
     if name in ('apex', 'dash', 'glide', 'stomp'):
-        return RUN_PAGES[5]
+        return RUN_PAGES[4]
     if name in ('fall', 'skid'):
-        return RUN_PAGES[11]
-    if name in ('wave', 'celebrate', 'read_letter', 'idle_look'):
-        return FRONT
+        return RUN_PAGES[10]
     return SIDE
 
 if __name__ == '__main__':
