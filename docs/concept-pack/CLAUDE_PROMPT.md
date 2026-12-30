@@ -1,0 +1,8 @@
+# Copy this prompt into Claude Code
+Act as my lead Godot 4 developer, 2D game designer and technical artist. Read every Markdown file in this folder. Build an original, visually distinctive 2D indie game, starting with INKBOUND unless I select another concept. Do not attempt all five games simultaneously.
+
+Start by inspecting the existing workspace and available tools. Preserve unrelated files. Use Godot 4 and GDScript. Create a playable vertical slice with three comic-panel rooms, responsive movement, panel transitions, a speech-balloon platform puzzle, an ink dash and a colour-restoration ending. Use original placeholder artwork if final assets are unavailable; never claim placeholders are finished art. Design for a polished hand-drawn comic aesthetic, not a generic template.
+
+Implement reusable scenes and components, configurable movement, keyboard/controller input, camera transitions, checkpoints, pause/restart and reduced-motion options. Keep the first level short and readable. Include a clear asset manifest, naming conventions and instructions for replacing sprites with original art. Use original or appropriately licensed assets only and document licenses.
+
+Work in milestones: project setup, movement sandbox, playable level, visual/audio polish, testing and export. Run available checks after each milestone. Report actual test results, blockers, changed files and next steps. Do not claim to have launched Godot or tested a build unless you have actually done so. Ask before destructive changes or installing dependencies. Prioritise a working, enjoyable prototype over scope expansion.
