@@ -8,6 +8,19 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 
 BOXES = []
 
+def toon(pose):
+    """Cartoon finish: smooth the paper grain into flat bands of brighter colour."""
+    a = pose.getchannel('A')
+    rgb = pose.convert('RGB').filter(ImageFilter.MedianFilter(5))
+    h, s, v = [np.asarray(c).astype(np.float32) for c in rgb.convert('HSV').split()]
+    step = 46.0
+    k = v / step; base = np.floor(k); t = np.clip((k - base - .5) * 4 + .5, 0, 1)      # soft-edged steps
+    v = np.clip((.55 * (base + t) * step + .45 * v - 128) * 1.06 + 139, 0, 255)
+    s = np.clip(s * 1.22, 0, 255)
+    out = Image.merge('HSV', [Image.fromarray(c.astype(np.uint8)) for c in (h, s, v)]).convert('RGBA')
+    out.putalpha(a)
+    return out
+
 def cut():
     im = np.asarray(Image.open(f'{ROOT}/art_src/reference/courier_concept.png').convert('RGB')).astype(float)
     bg = ndimage.median_filter(im[::8, ::8], size=(3, 3, 1))[0:, 0:]
@@ -31,7 +44,7 @@ def cut():
         a = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(.8))
         rgba = Image.fromarray(im.astype(np.uint8)).convert('RGBA'); rgba.putalpha(a)
         box = a.getbbox()
-        poses.append(rgba.crop(box))
+        poses.append(toon(rgba.crop(box)))
         BOXES.append(box)
     return poses
 

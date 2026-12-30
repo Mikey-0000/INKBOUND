@@ -2,7 +2,7 @@
 squashed about the feet. Writes art_src/courier/<anim>/<NN>.png, which bake.py uses instead of its own
 drawing. Replace these with real drawn frames as they arrive."""
 import math, os, shutil
-from PIL import Image
+from PIL import Image, ImageFilter
 import concept_cut, concept_rig, library
 
 ROOT = concept_cut.ROOT
@@ -32,7 +32,14 @@ def frame(pose, sx=1.0, sy=1.0, rot=0.0, dx=0.0, dy=0.0, legs=None):
     page.paste(im2, (round(FEET[0] - cx * sx + dx), round(FEET[1] - im2.height + dy)))
     if rot:
         page = page.rotate(rot, Image.BICUBIC, center=(FEET[0] + dx, FEET[1] - 150 + dy))
-    return page
+    return ink(page)
+
+def ink(page):
+    """A bold cartoon outline round the whole figure."""
+    line = Image.new('RGBA', page.size, (38, 18, 22, 0))
+    line.putalpha(page.getchannel('A').filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(.6)))
+    line.alpha_composite(page)
+    return line
 
 def move(name, t):
     """t runs 0..1 through the animation."""
@@ -40,7 +47,8 @@ def move(name, t):
     cyc = concept_rig.cycle
     if name in ('run', 'sprint'):
         flight = max(0.0, math.sin(t * math.tau * 2 - math.pi / 2))
-        return dict(pose=RUN, legs=(cyc(t), cyc(t + .5), t * math.tau * 2), dy=-20 * flight, rot=-5 if name == 'sprint' else 0)
+        hop = math.cos(t * math.tau * 2 - math.pi)
+        return dict(pose=RUN, legs=(cyc(t), cyc(t + .5), t * math.tau * 2), dy=-30 * flight, rot=-5 if name == 'sprint' else 0, sy=1 + .06 * hop, sx=1 - .045 * hop)
     if name == 'walk':
         n, f = cyc(t), cyc(t + .5)
         small = lambda p: (p[0] * .55, p[1] * .4)
