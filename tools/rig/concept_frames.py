@@ -3,11 +3,11 @@ squashed about the feet. Writes art_src/courier/<anim>/<NN>.png, which bake.py u
 drawing. Replace these with real drawn frames as they arrive."""
 import math, os, shutil
 from PIL import Image
-import concept_cut, library
+import concept_cut, concept_rig, library
 
 ROOT = concept_cut.ROOT
 W, H, FEET = 648, 494, (324, 456)
-S = 370 / 748                                   # one scale for all poses, so proportions never change
+S = 430 / 748                                   # one scale for all poses, so proportions never change
 BODY_X = [330, 910, 1520]                       # torso centre of each pose on the sheet
 STAND, RUN, LETTER = 0, 1, 2
 
@@ -16,8 +16,17 @@ for k, p in enumerate(concept_cut.cut()):
     im = p.resize((round(p.width * S), round(p.height * S)), Image.LANCZOS)
     art.append((im, (BODY_X[k] - concept_cut.BOXES[k][0]) * S))
 
-def frame(pose, sx=1.0, sy=1.0, rot=0.0, dx=0.0, dy=0.0):
+RIG = concept_rig.Rig(concept_cut.cut()[1])
+
+def frame(pose, sx=1.0, sy=1.0, rot=0.0, dx=0.0, dy=0.0, legs=None):
     im, cx = art[pose]
+    if legs:
+        # rigged: legs = (near, far, cape phase); stand the lowest boot on the ground
+        fig, low = RIG.pose(legs[0], legs[1], legs[2])
+        pad = concept_rig.PAD
+        fig = fig.crop((0, 0, fig.width, low + pad))
+        im = fig.resize((round(fig.width * S), round(fig.height * S)), Image.LANCZOS)
+        cx = (BODY_X[RUN] - concept_cut.BOXES[RUN][0] + pad) * S
     im2 = im.resize((max(1, round(im.width * sx)), max(1, round(im.height * sy))), Image.BICUBIC)
     page = Image.new('RGBA', (W, H))
     page.paste(im2, (round(FEET[0] - cx * sx + dx), round(FEET[1] - im2.height + dy)))
@@ -28,22 +37,24 @@ def frame(pose, sx=1.0, sy=1.0, rot=0.0, dx=0.0, dy=0.0):
 def move(name, t):
     """t runs 0..1 through the animation."""
     w, ease = math.sin(t * math.tau), (1 - t) ** 2
+    cyc = concept_rig.cycle
     if name in ('run', 'sprint'):
-        b = abs(math.sin(t * math.tau))
-        return dict(pose=RUN, dy=-16 * b, rot=(-4 if name == 'sprint' else 0) + 2 * w, sy=1 + .03 * (b - .5), sx=1 - .02 * (b - .5))
+        flight = max(0.0, math.sin(t * math.tau * 2 - math.pi / 2))
+        return dict(pose=RUN, legs=(cyc(t), cyc(t + .5), t * math.tau * 2), dy=-20 * flight, rot=-5 if name == 'sprint' else 0)
     if name == 'walk':
-        b = abs(math.sin(t * math.tau))
-        return dict(pose=LETTER, dy=-9 * b, rot=1.5 * w)
+        n, f = cyc(t), cyc(t + .5)
+        small = lambda p: (p[0] * .55, p[1] * .4)
+        return dict(pose=RUN, legs=(small(n), small(f), t * math.tau), rot=5, dy=-5 * abs(w))
+    if name == 'ascent':
+        return dict(pose=RUN, legs=((55, 95), (-30, 30), t * math.tau), rot=8, dy=-8)
+    if name == 'apex':
+        return dict(pose=RUN, legs=((45, 85), (5, 70), t * math.tau), dy=-10)
+    if name in ('fall', 'glide'):
+        return dict(pose=RUN, legs=((24, 30), (-18, 48), t * math.tau * 2), rot=-6 + 2 * w)
     if name == 'start':
         return dict(pose=RUN, rot=8 * ease, sy=1 - .06 * ease)
     if name == 'dash':
         return dict(pose=RUN, rot=-10, sx=1.08, sy=.93)
-    if name == 'ascent':
-        return dict(pose=RUN, rot=12, sy=1.04, sx=.97)
-    if name == 'apex':
-        return dict(pose=RUN, rot=4, dy=-3 * math.sin(t * math.pi))
-    if name in ('fall', 'glide'):
-        return dict(pose=RUN, rot=(-8 if name == 'fall' else -2) + 2 * w, sy=1 + .015 * w)
     if name == 'skid':
         return dict(pose=RUN, rot=18)
     if name in ('stomp', 'bounce'):
