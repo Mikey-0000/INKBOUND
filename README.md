@@ -2,7 +2,7 @@
 
 A cartoon platformer about a courier delivering colour to a world that is being erased. Made with Godot 4.4.
 
-**Play in the browser:** https://mikey-0000.github.io/inkbound/
+**Play in the browser:** https://mikey-0000.github.io/INKBOUND/
 
 | Chapter | New move |
 |---|---|
