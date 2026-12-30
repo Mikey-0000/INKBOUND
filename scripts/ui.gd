@@ -201,179 +201,21 @@ func room() -> void:
 ## A shelf of five illustrated books; the page behind takes on the chosen one.
 func map() -> void:
 	_clear()
-	backdrop = TextureRect.new()
-	backdrop.texture = load("res://art/covers/back0.webp")
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(backdrop)
-	var shade := ColorRect.new()
-	shade.color = Color(0.08, 0.04, 0.08, 0.34)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(shade)
-	var head := _label("PICK A CHAPTER", 62, Vector2(0, 48), 1280, TitleCard.FONTS[0], Color("fff1d6"), 18)
-	var name_tag := _label("", 44, Vector2(0, 548), 1280, TitleCard.FONTS[0], Color("fff1d6"), 14)
-	var info := _label("", 28, Vector2(0, 610), 1280, HAND, Color("fff1d6"), 8)
-	var first: Button
-	for i in 5:
-		var at := Vector2(30 + i * 247, 190)
-		var b := Button.new()
-		b.position = at
-		b.size = Vector2(232, 300)
-		b.pivot_offset = b.size / 2
-		for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		var cover := TextureRect.new()
-		cover.texture = load("res://art/covers/cover%d.png" % i)
-		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(cover)
-		var badge := Control.new()
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.draw.connect(_draw_badge.bind(badge, i))
-		b.add_child(badge)
-		root.add_child(b)
-		var lift := func(up: bool):
-			var t := b.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			t.tween_property(b, "scale", Vector2.ONE * (1.12 if up else 1.0), 0.25)
-			t.tween_property(b, "position:y", at.y - (22.0 if up else 0.0), 0.25)
-			t.tween_property(b, "rotation", (-0.025 if i % 2 else 0.025) if up else 0.0, 0.25)
-			if up:
-				b.move_to_front()
-				name_tag.text = game.NAMES[i]
-				name_tag.add_theme_font_override("font", TitleCard.FONTS[i])
-				name_tag.add_theme_font_size_override("font_size", [46, 28, 46, 52, 38][i])
-				info.text = "%s     Boss: %s     %s" % [game.BLURB[i], game.BOSS_NAMES[i], _best(i)]
-				backdrop.texture = load("res://art/w%d/sky.webp" % i if i else "res://art/covers/back0.webp")
-				backdrop.modulate.a = 0.3
-				backdrop.create_tween().tween_property(backdrop, "modulate:a", 1.0, 0.35)
-		b.focus_entered.connect(lift.bind(true))
-		b.focus_exited.connect(lift.bind(false))
-		b.mouse_entered.connect(b.grab_focus)
-		b.pressed.connect(func(): game.sound("post"); game.choose_difficulty(game.play.bind(i), game.show_map))
-		if not game.reduced:
-			b.position.y = 760
-			b.create_tween().tween_property(b, "position:y", at.y, 0.5).set_delay(0.08 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		if not first:
-			first = b
-	_button("BACK", Vector2(540, 658), game.show_title, Vector2(200, 50), "button", 24)
-	head.move_to_front()
-	name_tag.move_to_front()
-	info.move_to_front()
-	first.grab_focus()
+	var book := ChapterBook.new()
+	book.game = game
+	book.still = game.reduced
+	book.chapter = clampi(game.world, 0, 4)
+	root.add_child(book)
 
-## Best time on the difficulty last played, if there is one.
-func _best(i: int) -> String:
-	var t: float = game.records[game.difficulty].time[i]
-	if t <= 0.0:
-		return ""
-	return "Best (%s) %d:%02d" % [game.rules.title, int(t) / 60, int(t) % 60]
-
-## Four books on a lectern: one for each way of telling the story.
+## One illustration, four moods.
 func choose(picked: Callable, back: Callable) -> void:
 	_clear()
-	var bg := TextureRect.new()
-	bg.texture = load("res://art/covers/back0.webp")
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bg)
-	var shade := ColorRect.new()
-	shade.color = Color(0.03, 0.05, 0.07, 0.55)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(shade)
-	_label("HOW SHALL THE STORY GO?", 52, Vector2(0, 14), 1280, TitleCard.FONTS[0], Color("fff1d6"), 16)
-	var tagline := _label("", 32, Vector2(0, 458), 1280, HAND, Color("ffe6ae"), 10)
-	var lines := _label("", 25, Vector2(140, 500), 1000, HAND, Color("fff1d6"), 8)
-	lines.size.y = 90
-	var books: Array[Button] = []
-	for d in 4:
-		var mode: Difficulty = load("res://difficulty/%d.tres" % d)
-		var at := Vector2(70 + d * 295, 102)
-		var b := Button.new()
-		b.position = at
-		b.size = Vector2(256, 350)
-		b.pivot_offset = b.size / 2
-		for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		var cover := TextureRect.new()
-		cover.texture = load("res://art/covers/mode%d.webp" % d)
-		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(cover)
-		var marks := Control.new()
-		marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		marks.draw.connect(_draw_mode.bind(marks, mode))
-		b.add_child(marks)
-		root.add_child(b)
-		books.append(b)
-		var lift := func(up: bool):
-			var t := b.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			t.tween_property(b, "scale", Vector2.ONE * (1.1 if up else 0.94), 0.25)
-			t.tween_property(b, "position:y", at.y - (16.0 if up else 0.0), 0.25)
-			t.tween_property(b, "rotation", (-0.02 if d % 2 else 0.02) if up else 0.0, 0.25)
-			b.modulate = Color.WHITE if up else Color(0.72, 0.72, 0.78)
-			if up:
-				b.move_to_front()
-				tagline.text = mode.tagline
-				lines.text = mode.lines
-		b.focus_entered.connect(lift.bind(true))
-		b.focus_exited.connect(lift.bind(false))
-		b.mouse_entered.connect(b.grab_focus)
-		b.pressed.connect(func(): game.sound("page"); picked.call(d))
-		b.scale = Vector2.ONE * 0.94
-		b.modulate = Color(0.72, 0.72, 0.78)
-		if not game.reduced:
-			b.position.y = 780
-			b.create_tween().tween_property(b, "position:y", at.y, 0.5).set_delay(0.09 * d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_button("BACK", Vector2(540, 652), back, Vector2(200, 50), "button", 24)
-	books[game.difficulty].grab_focus()
-
-## Title, hearts and the stamps earned in this book.
-func _draw_mode(on: Control, mode: Difficulty) -> void:
-	var font: Font = TitleCard.FONTS[0]
-	var size := 30 if mode.title.length() < 12 else 24
-	var tw := font.get_string_size(mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	on.draw_string_outline(font, Vector2(128 - tw / 2, 52), mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, INK)
-	on.draw_string(font, Vector2(128 - tw / 2, 52), mode.title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("fff1d6"))
-	var heart: Texture2D = game.view.tex("w0/heart1")
-	for i in mode.hearts:
-		on.draw_texture_rect(heart, Rect2(128 - mode.hearts * 19 + i * 38, 296, 36, 36), false)
-	var rec: Dictionary = game.records[mode.index]
-	var n := 0
-	for i in 5:
-		if rec.cleared[i]:
-			n += 1
-	if n > 0:
-		_stamp(on, Vector2(196, 96), "%d/5" % n, Color("d8402c"))
-	if rec.seal:
-		_stamp(on, Vector2(60, 250), "SEAL", Color("c8901c"))
-	if rec.flawless.has(true):
-		_stamp(on, Vector2(196, 250), "PURE", Color("2f8f78"))
-
-func _stamp(on: Control, at: Vector2, text: String, col: Color) -> void:
-	on.draw_set_transform(at, -0.2)
-	on.draw_circle(Vector2.ZERO, 33, Color("f6ecd2"))
-	on.draw_arc(Vector2.ZERO, 33, 0, TAU, 32, col, 5.0, true)
-	on.draw_arc(Vector2.ZERO, 26, 0, TAU, 32, col, 2.0, true)
-	var w := TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-	on.draw_string(TITLE, Vector2(-w / 2, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
-	on.draw_set_transform(Vector2.ZERO)
-
-## Progress on a cover: colour pages as stars, a ribbon once delivered.
-func _draw_badge(on: Control, i: int) -> void:
-	for k in 3:
-		var c := Vector2(86 + k * 30, 276)
-		var pts := PackedVector2Array()
-		for j in 10:
-			pts.append(c + Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (13.0 if j % 2 == 0 else 6.0))
-		on.draw_colored_polygon(pts, Color("ffd23a") if k < game.best_pages[i] else Color(0.1, 0.07, 0.1, 0.85))
-		pts.append(pts[0])
-		on.draw_polyline(pts, Color("140d14"), 3.0, true)
-	on.draw_string_outline(TitleCard.FONTS[0], Vector2(22, 48), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 10, Color("140d14"))
-	on.draw_string(TitleCard.FONTS[0], Vector2(22, 48), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("fff1d6"))
-	if game.cleared[i]:
-		var ribbon := PackedVector2Array([Vector2(186, -4), Vector2(218, -4), Vector2(218, 86), Vector2(202, 70), Vector2(186, 86)])
-		on.draw_colored_polygon(ribbon, Color("d8402c"))
-		ribbon.append(ribbon[0])
-		on.draw_polyline(ribbon, Color("140d14"), 4.0)
-		on.draw_circle(Vector2(202, 36), 9, Color("fff1d6"))
+	var m := ModeSelect.new()
+	m.game = game
+	m.still = game.reduced
+	m.picked = picked
+	m.back = back
+	root.add_child(m)
 
 func hud() -> void:
 	_clear()

@@ -77,8 +77,11 @@ func _draw() -> void:
 		draw_texture_rect_region(label, Rect2(at, src.size), src, CREAM)
 	if words:
 		var f := TitleMenu.SERIF
-		var w := f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-		draw_string(f, Vector2(size.x / 2 - w / 2, size.y / 2 + 11), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, CREAM)
+		var px := 32
+		while px > 14 and f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > size.x - 40.0:
+			px -= 1
+		var w := f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		draw_string(f, Vector2(size.x / 2 - w / 2, size.y / 2 + px * 0.34), words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, CREAM)
 
 func _icon(at: Vector2, s: float) -> void:
 	var tilt := sin(Time.get_ticks_msec() * 0.008) * 0.14 * _k if not still else 0.0

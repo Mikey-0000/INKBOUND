@@ -45,3 +45,5 @@ For chapters 2 to 5, after changing poses update the neck positions in `art/anch
 
 ## Title screen
 `tools/title.py` cuts `art_src/reference/title_concept.png` into the layers in `art/title/`; `scripts/title_menu.gd` and `scripts/ink_button.gd` animate them. Serif lettering: PT Serif (OFL).
+
+`scripts/chapter_book.gd` and `scripts/diorama.gd` draw chapter select; `scripts/mode_select.gd` draws difficulty select; `scripts/ink_wipe.gd` is the shared transition.

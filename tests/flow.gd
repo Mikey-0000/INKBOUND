@@ -48,10 +48,8 @@ func _run() -> void:
 	g.begin_story()
 	await frames(10)
 	check(g.state == "choose" and buttons(g).size() == 5, "Begin asks for a difficulty first")
-	var books := buttons(g).filter(func(b): return b.size.y > 300)
-	books.sort_custom(func(a, b): return a.position.x < b.position.x)   # the focused book moves to the front
-	books[2].pressed.emit()
-	await frames(30)
+	buttons(g).filter(func(b): return b.name == "Mode2")[0].pressed.emit()
+	await frames(60)
 	check(g.difficulty == 2 and g.state == "intro" and g.ui.intro != null, "choosing Inkstorm starts the comic")
 	g.ui.intro.done()
 	await frames(5)
@@ -72,7 +70,7 @@ func _run() -> void:
 	await frames(3)
 	check(g.state == "map", "chapter map opens")
 	buttons(g)[1].pressed.emit()
-	await frames(3)
+	await frames(150)
 	check(g.state == "choose", "entering a chapter asks for a difficulty")
 
 	for d in 4:

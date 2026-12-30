@@ -81,3 +81,14 @@ d.ellipse([1029, 353, 1056, 423], fill=face)
 d.polygon([(1096, 358), (1138, 330), (1137, 375), (1128, 397), (1116, 402), (1103, 395), (1097, 378)], fill=face)
 paint.save(f'{OUT}/art.png')
 print('face', face, 'dark', DARK)
+
+# where the sky and the far forest are, so each difficulty can recolour the weather around the courier
+keep = Image.new('L', (W, H), 0)
+k = 1.3333
+ImageDraw.Draw(keep).polygon([(int(x * k), int(y * k)) for x, y in ((650, 500), (690, 345), (770, 225), (870, 135), (1070, 62), (1015, 195), (1040, 300), (1000, 385), (1020, 440), (1140, 438), (1254, 470), (1254, 706), (420, 706), (430, 668), (560, 548), (660, 535))], fill=255)
+a = art.astype(float)
+free = (np.array(keep) == 0) & within((560, 0, W, H))
+sky = free & (np.sqrt(((a - [253, 233, 201]) ** 2).sum(-1)) < 60)
+wood = free & (np.sqrt(((a - [50, 47, 92]) ** 2).sum(-1)) < 45)
+mask = np.dstack([sky * 255, wood * 255, np.zeros((H, W))]).astype(np.uint8)
+Image.fromarray(mask).save(f'{OUT}/mood.png')

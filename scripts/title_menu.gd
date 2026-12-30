@@ -35,11 +35,15 @@ var _door := 0.0
 var _leaf_tex := tex("leaf")
 var _letters: Array[Dictionary] = []
 var _leaves: Array[Dictionary] = []
-var _wipe := -1.0
-var _then: Callable
+var _wipe: InkWipe
 
+static var _textures := {}
+
+## Cached, so a texture drawn by hand is not freed before the frame is shown.
 static func tex(n: String) -> Texture2D:
-	return load("res://art/title/%s.png" % n)
+	if not _textures.has(n):
+		_textures[n] = load("res://art/title/%s.png" % n)
+	return _textures[n]
 
 func _ready() -> void:
 	size = Vector2(1672, 941)
@@ -83,6 +87,8 @@ void vertex() {
 	_menu()
 	_front = _holder(self)
 	_front.draw.connect(_draw_front)
+	_wipe = InkWipe.new()
+	add_child(_wipe)
 	for i in (0 if still else 16):
 		_leaves.append(_leaf(true))
 	if not still:
@@ -167,13 +173,10 @@ func start_focus(i: int) -> void:
 
 ## Flood the screen with ink, then go.
 func _leave(then: Callable) -> void:
-	if _wipe >= 0.0:
-		return
 	if still:
 		then.call()
 		return
-	_wipe = 0.0
-	_then = then
+	_wipe.go(then)
 
 func _open_settings(on: bool) -> void:
 	for b in buttons:
@@ -299,12 +302,6 @@ func _process(delta: float) -> void:
 		e.p += e.v * delta
 		e.a += e.s * delta
 	_letters = _letters.filter(func(e): return e.t < 1.6)
-	if _wipe >= 0.0:
-		_wipe += delta / 0.38
-		if _wipe >= 1.0:
-			_wipe = -1.0
-			_then.call()
-			return
 	_live.queue_redraw()
 	_front.queue_redraw()
 
@@ -378,18 +375,6 @@ func _draw_front() -> void:
 		c.draw_polyline(PackedVector2Array([Vector2(-31, -21), Vector2(0, 4), Vector2(31, -21)]), Color(DARK, fade), 3.5, true)
 		c.draw_circle(Vector2(0, 4), 8.0, Color(RED, fade))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if _wipe >= 0.0:  # a ragged tide of ink from the left
-		var x := lerpf(-260.0, 1900.0, _wipe * _wipe * (3.0 - 2.0 * _wipe))
-		var edge: Array[float] = []
-		for i in 97:
-			var y := i * 10.0
-			edge.append(x + 55.0 * sin(y * 0.014) + 26.0 * sin(y * 0.041 + 2.0) + 9.0 * sin(y * 0.13) + 60.0 * (1.0 - y / 941.0))
-		for pass_ in [[46.0, RED], [0.0, DARK]]:
-			# one slice per step, so the shape can never cross itself
-			for i in 96:
-				var a: float = maxf(edge[i] + pass_[0], -9.0)
-				var b: float = maxf(edge[i + 1] + pass_[0], -9.0)
-				c.draw_colored_polygon(PackedVector2Array([Vector2(-10, i * 10.0 - 4), Vector2(a, i * 10.0 - 4), Vector2(b, i * 10.0 + 7), Vector2(-10, i * 10.0 + 7)]), pass_[1])
 
 func _exit_tree() -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)

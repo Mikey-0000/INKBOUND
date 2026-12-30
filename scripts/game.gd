@@ -142,7 +142,6 @@ func sound(sfx: String) -> void:
 
 ## Choose how the story should be told, then carry on with `after`.
 func choose_difficulty(after: Callable, back: Callable) -> void:
-	ui.page.turn()
 	sound("turn")
 	get_tree().paused = false
 	state = "choose"
@@ -193,7 +192,6 @@ func show_title() -> void:
 	ui.title()
 
 func show_map() -> void:
-	ui.page.turn()
 	sound("turn")
 	get_tree().paused = false
 	state = "map"
