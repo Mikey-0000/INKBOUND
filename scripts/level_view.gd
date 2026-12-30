@@ -14,7 +14,17 @@ var trail: Array = []
 var _tex := {}
 var _add: Node2D
 
-const GLOW_TINT := [Color(0.85, 1, 0.8), Color(1, 0.9, 0.65), Color(1, 0.5, 0.85), Color(1, 0.95, 0.65), Color(0.4, 1, 0.7)]
+## One entry per world: rubber hose, gothic pixels, woodblock, crayon, cut paper.
+const HERO_SCALE := [0.38, 1.0, 0.38, 0.38, 0.38]
+const HERO_PIVOT := [Vector2(0.548, 0.917), Vector2(0.5, 0.914), Vector2(0.548, 0.917), Vector2(0.548, 0.917), Vector2(0.548, 0.917)]
+const WALKER_SCALE := [0.42, 0.6667, 0.42, 0.42, 0.38]
+const WALKER_PIVOT := [Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.975)]
+const FLYER_SCALE := [0.42, 0.6667, 0.42, 0.42, 0.42]
+const PAPER := [Color("fff6dc"), Color("b8a8e0"), Color("f6ead0"), Color("fffdf4"), Color("f6e4c0")]
+const DUST := [Color("140d14"), Color("8a76c0"), Color("e8553a"), Color("8a6a50"), Color("e8c48a")]
+const GHOST := [Color(1, 0.95, 0.8), Color(0.75, 0.4, 1), Color(1, 0.55, 0.5), Color(0.55, 0.75, 1), Color(1, 0.85, 0.55)]
+
+var glow: GradientTexture2D
 
 func tex(n: String) -> Texture2D:
 	if not _tex.has(n):
@@ -24,6 +34,10 @@ func tex(n: String) -> Texture2D:
 		_tex[n] = load(path)
 	return _tex[n]
 
+## Texture from the current world's art set.
+func art(n: String) -> Texture2D:
+	return tex("w%d/%s" % [game.sim.level.world, n])
+
 func _ready() -> void:
 	_add = Node2D.new()
 	var mat := CanvasItemMaterial.new()
@@ -31,6 +45,14 @@ func _ready() -> void:
 	_add.material = mat
 	_add.draw.connect(_draw_light)
 	add_child(_add)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.8))
+	g.set_color(1, Color(1, 1, 1, 0))
+	glow = GradientTexture2D.new()
+	glow.gradient = g
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(1.0, 0.5)
 	for i in 70:
 		motes.append(Vector3(randf() * 1400.0, randf() * 700.0, randf()))
 
@@ -67,6 +89,7 @@ func _process(delta: float) -> void:
 	for t in trail:
 		t[4] -= delta
 	trail = trail.filter(func(t): return t[4] > 0.0)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if sim.level.world == 1 else CanvasItem.TEXTURE_FILTER_LINEAR
 	queue_redraw()
 	_add.queue_redraw()
 
@@ -84,12 +107,12 @@ func burst(kind: String) -> void:
 	match kind:
 		"jump":
 			squash = -0.22
-			_puff(feet, Color(1, 0.97, 0.9), 7, 120, 0, 9)
+			_puff(feet, PAPER[game.sim.level.world], 7, 120, 0, 9)
 		"land":
 			squash = 0.3
-			_puff(feet, Color(1, 0.97, 0.9), 9, 150, 0, 10)
+			_puff(feet, PAPER[game.sim.level.world], 9, 150, 0, 10)
 		"stomp":
-			_puff(feet, Color("2a1540"), 22, 330, 700, 11)
+			_puff(feet, DUST[game.sim.level.world], 22, 330, 700, 11)
 			shake = 0.0 if game.reduced else 7.0
 		"bounce":
 			squash = -0.35
@@ -102,12 +125,14 @@ func burst(kind: String) -> void:
 
 func die() -> void:
 	dead = true
-	_puff(Vector2(game.sim.x, clampf(game.sim.y, 20, 690)), Color("221a2e"), 34, 380, 600, 12)
+	_puff(Vector2(game.sim.x, clampf(game.sim.y, 20, 690)), DUST[game.sim.level.world], 34, 380, 600, 12)
 
 func _layer(n: String, factor: float, dy := 0.0, a := 1.0) -> void:
-	var t := tex("w%d_%s" % [game.sim.level.world, n])
+	var t := art(n)
 	var w := float(t.get_width())
 	var off := -fposmod(cam * factor, w)
+	if game.sim.level.world == 1:
+		off = floorf(off / 3.0) * 3.0
 	while off < 1280.0:
 		draw_texture(t, Vector2(off, dy), Color(1, 1, 1, a))
 		off += w
@@ -139,41 +164,43 @@ func _draw() -> void:
 	var lv := sim.level
 	var w: int = lv.world
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	draw_texture(tex("w%d_sky" % w), Vector2.ZERO)
+	draw_texture(art("sky"), Vector2.ZERO)
 	_layer("far", 0.15)
 	_layer("mid", 0.45, 0.0)
 	var o := Vector2(-cam, 0) + jitter
+	if w == 1:
+		o = (o / 3.0).floor() * 3.0
 	var vis := Rect2(cam - 200, -200, 1680, 1200)
 	# goal, checkpoints
 	var door := Vector2(lv.door[0], lv.door[1])
-	_sprite(tex("door"), door + o + Vector2(0, 4))
+	_sprite(art("door"), door + o + Vector2(0, 4))
 	for i in lv.checkpoints.size():
-		_sprite(tex("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
+		_sprite(art("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
 	for i in lv.solids.size():
 		var r: Array = lv.solids[i]
 		if vis.intersects(Rect2(r[0], r[1], r[2], r[3])):
-			draw_texture(tex("l%d_s%d" % [w, i]), Vector2(r[0] - 16, r[1] - 16) + o)
+			draw_texture(art("s%d" % i), Vector2(r[0] - 16, r[1] - 16) + o)
 	for i in lv.hazards.size():
 		var r: Array = lv.hazards[i]
-		draw_texture(tex("l%d_h%d" % [w, i]), Vector2(r[0] - 8, r[1] - 8) + o)
+		draw_texture(art("h%d" % i), Vector2(r[0] - 8, r[1] - 8) + o)
 	for i in lv.movers.size():
 		var r := sim.mover_rect(i, sim.t)
 		if lv.movers[i].path == "circle":
 			var c := Vector2(lv.movers[i].a[0], lv.movers[i].a[1]) + o
 			draw_arc(c, lv.movers[i].r, 0, TAU, 48, Color(0.05, 0.03, 0.05, 0.45), 5)
 			draw_circle(c, 14, Color("140d14"))
-		draw_texture(tex("l%d_m%d" % [w, i]), r.position + o - Vector2(20, 8))
+		draw_texture(art("m%d" % i), r.position + o - Vector2(20, 8))
 	for b in lv.bouncers:
 		var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
-		_sprite(tex("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
+		_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
 	for i in lv.inks.size():
 		if not game.taken.has("i%d" % i):
 			var p := Vector2(lv.inks[i][0], lv.inks[i][1] + sin(clock * 3.0 + i) * 4.0) + o
-			_sprite(tex("drop%d" % (int(clock * 10.0 + i) % 8)), p, Vector2(0.62, 0.62), Vector2(0.5, 0.5))
+			_sprite(art("drop%d" % (int(clock * 10.0 + i) % 4)), p, Vector2.ONE * (0.6667 if w == 1 else 0.62), Vector2(0.5, 0.5))
 	for i in lv.pages.size():
 		if not game.taken.has("p%d" % i):
 			var p := Vector2(lv.pages[i][0], lv.pages[i][1] + sin(clock * 2.0 + i) * 7.0) + o
-			_sprite(tex("page"), p, Vector2(0.7, 0.7), Vector2(0.5, 0.5), Color.WHITE, sin(clock * 1.6 + i) * 0.15)
+			_sprite(art("page"), p, Vector2.ONE * (0.6667 if w == 1 else 0.68), Vector2(0.5, 0.5), Color.WHITE, 0.0 if w == 1 else sin(clock * 1.6 + i) * 0.15)
 	for i in lv.enemies.size():
 		if sim.dead_mask & (1 << i):
 			continue
@@ -182,20 +209,22 @@ func _draw() -> void:
 		var f := sim.enemy_facing(i, sim.t)
 		var frame := int(clock * 9.0 + i) % 4
 		if e.type == "flyer":
-			_sprite(tex("flyer%d_%d" % [w, frame]), p + o, Vector2(0.55 * f, 0.55), Vector2(0.5, 0.5))
+			_sprite(art("flyer_%d" % frame), p + o, Vector2(f, 1) * FLYER_SCALE[w], Vector2(0.5, 0.5))
 		else:
-			_sprite(tex("walker%d_%d" % [w, frame]), p + o + Vector2(0, 5), Vector2(0.52 * f, 0.52 * (1.0 + sin(clock * 9.0 + i) * 0.04)), Vector2(0.5, 0.95))
+			var bob := 1.0 if w == 1 else 1.0 + sin(clock * 9.0 + i) * 0.04
+			_sprite(art("walker_%d" % frame), p + o + Vector2(0, 3), Vector2(f, bob) * WALKER_SCALE[w], WALKER_PIVOT[w])
+	var scale: float = HERO_SCALE[w]
+	var pivot: Vector2 = HERO_PIVOT[w]
 	for t in trail:
-		_sprite(tex(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(0.55 * t[2], 0.55 * t[3]), Vector2(0.5, 0.9), Color(0.5, 1, 1, t[4] * 1.6))
+		_sprite(art(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(t[2], t[3]) * scale, pivot, Color(GHOST[w], t[4] * 1.6))
 	if game.state in ["play", "done"] and not dead and (sim.invuln <= 0.0 or int(clock * 14.0) % 3 != 0):
-		var s := Vector2((1.0 + squash * 0.7) * sim.face, (1.0 - squash) * sim.g) * 0.55
-		_sprite(tex(_hero_frame()), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, s, Vector2(0.5, 0.9))
+		var stretch := Vector2.ONE if w == 1 else Vector2(1.0 + squash * 0.7, 1.0 - squash)
+		_sprite(art(_hero_frame()), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, stretch * Vector2(sim.face, sim.g) * scale, pivot)
 	for p in parts:
-		draw_circle(p.pos + o, p.size * minf(1.0, p.life * 3.0) + 2.0, Color("140d14"))
-		draw_circle(p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col)
+		_draw_particle(w, p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col, p.vel)
 	if lv.has("chase") and game.state == "play":
 		_draw_eraser(o)
-	_layer("near", 1.2, 34.0 if w != 4 else 12.0, 0.96)
+	_layer("near", 1.2, [20.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
 	# chalk signs
 	var font := preload("res://fonts/PatrickHand-Regular.ttf")
 	for h in lv.hints:
@@ -213,60 +242,83 @@ func _note() -> StyleBoxTexture:
 	s.set_texture_margin_all(16)
 	return s
 
+func _draw_particle(w: int, at: Vector2, r: float, col: Color, vel: Vector2) -> void:
+	match w:
+		1:  # square pixels
+			var q := maxf(3.0, floorf(r / 3.0) * 3.0)
+			draw_rect(Rect2((at / 3.0).floor() * 3.0, Vector2(q, q)), col)
+		2:  # blossom petals
+			draw_set_transform(at, vel.angle(), Vector2(1.5, 0.8))
+			draw_circle(Vector2.ZERO, r, col)
+			draw_set_transform(Vector2.ZERO)
+		3:  # crayon strokes
+			var d := vel.normalized() * (r * 1.8)
+			draw_line(at - d, at + d, Color(col, 0.85), maxf(2.0, r * 0.7))
+		4:  # paper scraps with a shadow
+			var pts := PackedVector2Array()
+			for k in 4:
+				pts.append(at + Vector2.from_angle(vel.angle() + k * 1.7) * r * 1.4)
+			draw_polygon(Transform2D(0, Vector2(4, 6)) * pts, PackedColorArray([Color(0, 0, 0, 0.3)]))
+			draw_polygon(pts, PackedColorArray([col]))
+		_:
+			draw_circle(at, r + 2.0, Color("140d14"))
+			draw_circle(at, r, col)
+
+## The giant rubber sweeping the Clockwork level.
 func _draw_eraser(o: Vector2) -> void:
 	var x: float = game.sim.eraser + o.x
-	if x < -120:
+	if x < -80:
 		return
-	var edge := PackedVector2Array([Vector2(-200, -20)])
-	for i in 25:
-		var y := i * 31.0 - 10.0
-		edge.append(Vector2(x + sin(clock * 7.0 + i * 1.7) * 18.0 + (20.0 if i % 2 else 0.0), y))
-	edge.append(Vector2(-200, 750))
-	if x > -150:
-		draw_colored_polygon(edge, Color("fbf6ea"))
-		draw_polyline(edge, Color("ef8fa8"), 16.0)
-		draw_polyline(edge, Color("140d14"), 5.0)
-		for i in 30:
-			draw_circle(Vector2(x + 30 + fposmod(i * 53.0 + clock * 90.0, 130.0), fposmod(i * 97.0, 720.0)), 3.0 + i % 4, Color("ef8fa8"))
+	draw_rect(Rect2(-40, -20, maxf(0.0, x - 440.0), 760), Color("e87a96"))
+	draw_texture(art("eraser"), Vector2(x - 480.0 + sin(clock * 7.0) * 6.0, -20.0 + sin(clock * 11.0) * 4.0))
 
-## Additive glows, light shafts and drifting motes.
+## Glows and drifting things, different for every art style.
 func _draw_light() -> void:
 	var sim: Sim = game.sim
 	var lv := sim.level
 	var w: int = lv.world
-	var glow := tex("glow%d" % w)
-	var tint: Color = GLOW_TINT[w]
-	var still: bool = game.reduced
-	for i in 4:
-		var x := fposmod(i * 410.0 - cam * 0.3, 1700.0) - 200.0
-		var a := 0.055 + (0.0 if still else sin(clock * 0.7 + i) * 0.02)
-		_add.draw_polygon(PackedVector2Array([Vector2(x, -20), Vector2(x + 90, -20), Vector2(x - 110, 700), Vector2(x - 320, 700)]),
-			PackedColorArray([Color(tint, a * 1.6), Color(tint, a * 1.6), Color(tint, 0), Color(tint, 0)]))
-	for m in motes:
-		var drift := 0.0 if still else clock
-		var p: Vector2
-		if w == 2:
-			p = Vector2(fposmod(m.x - cam * 0.8 - drift * 120.0, 1340.0) - 30, fposmod(m.y + drift * (600.0 + m.z * 300.0), 760.0) - 20)
-			_add.draw_line(p, p + Vector2(-5, 22), Color(0.6, 0.8, 1, 0.22 + m.z * 0.2), 1.6)
-		else:
-			p = Vector2(fposmod(m.x - cam * (0.3 + m.z * 0.6) + sin(drift * 0.6 + m.z * 20.0) * 30.0, 1340.0) - 30, fposmod(m.y + sin(drift * 0.4 + m.x) * 24.0 - drift * 8.0 * m.z, 720.0))
-			var r: float = 8.0 + m.z * 22.0
-			_add.draw_texture_rect(glow, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(1, 1, 1, 0.35 + 0.35 * sin(clock * 2.0 + m.x)))
-			_add.draw_circle(p, 1.0 + m.z * 1.6, Color(tint, 0.8))
+	var drift: float = 0.0 if game.reduced else clock
 	var o := Vector2(-cam, 0)
-	var lights := []
+	match w:
+		1:  # violet dust and candle glow
+			for m in motes:
+				var p := Vector2(fposmod(m.x - cam * (0.3 + m.z * 0.5), 1290.0), fposmod(m.y - drift * (6.0 + 20.0 * m.z), 720.0))
+				_add.draw_rect(Rect2((p / 3.0).floor() * 3.0, Vector2(3, 3)), Color(0.75, 0.6, 1.0, 0.25 + 0.4 * m.z))
+			for l in _lights(lv, sim):
+				var r: float = l[1] * (1.0 + sin(drift * 9.0 + l[0].x) * 0.05)
+				_add.draw_texture_rect(glow, Rect2(l[0] + o - Vector2(r, r), Vector2(r, r) * 2), false, Color(1.0, 0.6, 0.35, 0.38))
+		2:  # falling petals and warm lantern light
+			for i in 40:
+				var m: Vector3 = motes[i]
+				var p := Vector2(fposmod(m.x - cam * 0.7 - drift * (20.0 + 30.0 * m.z), 1320.0) - 20, fposmod(m.y + drift * (30.0 + 50.0 * m.z), 740.0) - 10)
+				_add.draw_set_transform(p, drift * (1.0 + m.z) + i, Vector2(1.6, 0.8))
+				_add.draw_circle(Vector2.ZERO, 3.0 + m.z * 3.0, Color(0.95, 0.45, 0.5, 0.5))
+			_add.draw_set_transform(Vector2.ZERO)
+		0, 4:  # soft light on the things worth collecting
+			for l in _lights(lv, sim):
+				var r: float = l[1] * 0.8
+				_add.draw_texture_rect(glow, Rect2(l[0] + o - Vector2(r, r), Vector2(r, r) * 2), false, Color(1.0, 0.85, 0.5, 0.2))
+		3:  # twinkles scribbled around the collectables
+			var step := int(drift * 4.0)
+			for l in _lights(lv, sim):
+				var at: Vector2 = l[0] + o
+				for k in 3:
+					var d := Vector2.from_angle(k * 2.1 + step * 0.9) * minf(l[1], 70.0) * 0.6
+					_add.draw_line(at + d - Vector2(7, 0), at + d + Vector2(7, 0), Color(0.5, 0.35, 0.0, 0.6), 3.0)
+					_add.draw_line(at + d - Vector2(0, 7), at + d + Vector2(0, 7), Color(0.5, 0.35, 0.0, 0.6), 3.0)
+
+func _lights(lv: Dictionary, sim: Sim) -> Array:
+	var out := []
 	for i in lv.pages.size():
 		if not game.taken.has("p%d" % i):
-			lights.append([Vector2(lv.pages[i][0], lv.pages[i][1]), 80.0])
+			out.append([Vector2(lv.pages[i][0], lv.pages[i][1]), 80.0])
 	for i in lv.inks.size():
 		if not game.taken.has("i%d" % i):
-			lights.append([Vector2(lv.inks[i][0], lv.inks[i][1]), 30.0])
-	lights.append([Vector2(lv.door[0], lv.door[1] - 45), 150.0])
+			out.append([Vector2(lv.inks[i][0], lv.inks[i][1]), 34.0])
+	out.append([Vector2(lv.door[0], lv.door[1] - 45), 140.0])
 	for i in lv.checkpoints.size():
 		if i <= game.check_index:
-			lights.append([Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1] - 55), 70.0])
+			out.append([Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1] - 55), 80.0])
 	if game.state == "play":
-		lights.append([Vector2(sim.x, sim.y), 110.0])
-	for l in lights:
-		var r: float = l[1]
-		_add.draw_texture_rect(glow, Rect2(l[0] + o - Vector2(r, r), Vector2(r, r) * 2), false, Color(1, 1, 1, 0.5))
+		out.append([Vector2(sim.x, sim.y), 110.0])
+	return out

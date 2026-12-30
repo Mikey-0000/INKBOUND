@@ -1,20 +1,15 @@
 # Design spec
 
-References are used for mood and technique only. All characters, places and props are original.
+Rule: one courier, one rule set, five completely different art styles. All characters and places are original; historical styles are used for technique and mood only.
 
-| Taken from the reference set | How it shows up here |
-|---|---|
-| Layered cave depth, glow, light shafts, dark framing | 4 parallax layers, additive glows, black foreground silhouettes, vignette |
-| Watercolour backdrops with cel characters | Washes plus grain behind thick-outlined sprites with squash and stretch |
-| Storybook texture and warm ground detail | Hatching, speckle and tufts painted onto every platform |
-| Flat ornamented architecture with rim light | Clockwork world: arches, brass rings, gold-on-teal |
+The courier always has the ink-drop hood with a curl, cream face, red scarf, blue coat, satchel and big red-brown shoes. Poses and proportions come from one skeleton (`tools/styles/common.py`).
 
-| World | Palette (sky top, sky bottom, accent) | Mechanic |
-|---|---|---|
-| 1 The Inkwood | #0b2432 #2f7f72 #c9f27a | stomping, bounce caps, drifting speech balloons |
-| 2 Under the Floorboards | #5a2a1e #f2a44c #ffe08a | paper glide, spool bouncers, swinging platforms |
-| 3 After Hours | #120f35 #7a2f7e #38f2e0 | wall jump, ink dash |
-| 4 Dreamwalker | #6d5bb0 #ffc4b8 #fff3a6 | gravity flip |
-| 5 The Clockwork Eraser | #0f2a26 #c98a2b #5affb0 | gears, then a chase using everything |
+| World | Style | Signature details | Screen effect |
+|---|---|---|---|
+| 1 The Inkwood | 1930s rubber hose | pie-cut eyes, hose limbs, white gloves, faces on trees and sun, muted washes | grain, flicker, scratches, heavy vignette |
+| 2 The Moonlit Keep | gothic pixel art | 3x hard pixels, dithered sky, huge moon, castle spires, stained glass | dust pixels, candle glow |
+| 3 After Hours | woodblock print | indigo gradation, red sun, mountain, wave pattern, flat colour with sumi line, washi grain | falling petals |
+| 4 Dreamwalker | crayon drawing | paper tooth, scribble fill, corner sun, rainbow, upside-down houses | line "boil", drawn twinkles |
+| 5 Clockwork Eraser | cut paper | layered card with drop shadows, split pins, stripes and dots, corrugated platforms | paper scraps, soft light |
 
-Line: ink #140d14, 4-6 px at game scale. Light from the upper left.
+Reduced motion stops the flicker, boil and drifting effects.

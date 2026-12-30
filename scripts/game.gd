@@ -2,8 +2,8 @@ extends Node2D
 ## Menus, saving, level flow and audio. LevelView draws the world.
 
 const SAVE := "user://inkbound.cfg"
-const NAMES := ["The Inkwood", "Under the Floorboards", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
-const BLURB := ["Stomp and ride", "Paper glider", "Wall jump + dash", "Flip gravity", "The great escape"]
+const NAMES := ["The Inkwood", "The Moonlit Keep", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
+const BLURB := ["Stomp and ride", "Cape glide", "Wall jump + dash", "Flip gravity", "The great escape"]
 
 var sim := Sim.new()
 var view: LevelView

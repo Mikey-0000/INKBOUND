@@ -4,13 +4,15 @@ A cartoon platformer about a courier delivering colour to a world that is being 
 
 **Play in the browser:** https://mikey-0000.github.io/INKBOUND/
 
-| Chapter | New move |
-|---|---|
-| 1. The Inkwood | stomping, bounce caps, speech balloons |
-| 2. Under the Floorboards | paper glider |
-| 3. After Hours | wall jump, ink dash |
-| 4. Dreamwalker | gravity flip |
-| 5. The Clockwork Eraser | a chase using your moves |
+Same courier, same game, but every chapter is drawn from scratch in its own art style.
+
+| Chapter | Art style | New move |
+|---|---|---|
+| 1. The Inkwood | 1930s rubber-hose cartoon | stomping, mushroom bounces, sleepy clouds |
+| 2. The Moonlit Keep | gothic pixel art | cape glide |
+| 3. After Hours | Japanese woodblock print | wall jump, ink dash |
+| 4. Dreamwalker | child's crayon drawing | gravity flip |
+| 5. The Clockwork Eraser | cut-paper craft | a chase using your moves |
 
 ## Controls
 | Action | Keyboard | Controller |
@@ -24,7 +26,8 @@ A cartoon platformer about a courier delivering colour to a world that is being 
 ## Build and test
     python3 tools/levels.py   # run inside tools/: level JSON and platform art
     python3 tools/audio.py    # music and sound effects
-    cd tools && python3 -c "import worlds, sprites; worlds.build('../art'); sprites.build('../art')"
+    cd tools && python3 ui_art.py          # menu paper
+    cd tools/styles && python3 build.py    # backdrops, courier, enemies, items
     godot --headless --import .
     godot --headless -s tests/solve.gd                    # every page and exit is reachable
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving

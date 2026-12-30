@@ -18,11 +18,29 @@ func _ready() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
+uniform int style = 0;
+uniform float frame = 0.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 d = UV - 0.5;
-	float vig = smoothstep(0.32, 0.82, length(d * vec2(1.0, 0.9)));
-	float n = fract(sin(dot(floor(UV * vec2(640.0, 360.0)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-	COLOR = vec4(vec3(0.02, 0.0, 0.04), vig * 0.72 + n * 0.035);
+	float vig = smoothstep(0.3, 0.82, length(d * vec2(1.0, 0.9)));
+	if (style == 0) {
+		// old film: flicker, grain and the odd scratch
+		float n = hash(floor(UV * vec2(640.0, 360.0)) + frame) - 0.5;
+		float line = step(0.93, hash(vec2(frame, 3.0))) * (1.0 - step(0.0012, abs(UV.x - hash(vec2(frame, 7.0)))));
+		float flick = (hash(vec2(frame, 1.0)) - 0.5) * 0.035;
+		COLOR = vec4(vec3(0.07, 0.03, 0.0) + line * 0.8, clamp(vig * 0.7 + n * 0.09 + flick + line * 0.4, 0.0, 1.0));
+	} else if (style == 3) {
+		// hand-drawn "boil": the whole drawing wobbles a few times a second
+		vec2 cell = SCREEN_UV * vec2(38.0, 22.0);
+		float s = floor(frame / 2.0);
+		vec2 off = vec2(sin(cell.y * 2.3 + s * 2.1) + sin(cell.x * 1.7 + s), cos(cell.x * 2.1 + s * 1.7) + cos(cell.y * 1.9 + s));
+		COLOR = vec4(texture(screen, SCREEN_UV + off * 0.00075).rgb, 1.0);
+	} else {
+		float k = style == 1 ? 0.6 : (style == 2 ? 0.22 : 0.42);
+		COLOR = vec4(0.03, 0.0, 0.04, vig * k);
+	}
 }"""
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
@@ -108,9 +126,9 @@ func title() -> void:
 	l.add_theme_constant_override("shadow_offset_x", 9)
 	l.add_theme_constant_override("shadow_offset_y", 11)
 	_label("Somebody is erasing the world. Deliver the colour.", 36, Vector2(0, 300), 1280, HAND, Color("fff1d6"), 10)
-	var hero := _art("hero_run2", Vector2(150, 360), 1.6)
-	hero.create_tween().set_loops().tween_property(hero, "position:y", 340.0, 0.5).set_trans(Tween.TRANS_SINE)
-	_art("walker0_0", Vector2(980, 500), 1.2)
+	var hero := _art("w0/hero_run2", Vector2(90, 330), 0.75)
+	hero.create_tween().set_loops().tween_property(hero, "position:y", 312.0, 0.5).set_trans(Tween.TRANS_SINE)
+	_art("w0/walker_0", Vector2(960, 440), 0.9)
 	_button("START READING", Vector2(450, 420), game.show_map).grab_focus()
 	var m := _button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 510), func(): pass)
 	m.pressed.connect(func(): game.toggle_reduced(); m.text = "REDUCED MOTION: " + ("ON" if game.reduced else "OFF"))
@@ -126,7 +144,9 @@ func map() -> void:
 		b.rotation = [-0.05, 0.04, -0.02, 0.05, -0.04][i]
 		if not first:
 			first = b
-		var icon := _art("walker%d_0" % i, Vector2(45, 18), 1.0)
+		var icon := _art("w%d/walker_0" % i, [Vector2(45, 6), Vector2(46, 14), Vector2(45, 6), Vector2(45, 6), Vector2(45, 14)][i], [0.5, 1.0, 0.5, 0.5, 0.5][i])
+		if i == 1:
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var parts := [icon]
 		parts.append(_label("%d" % (i + 1), 52, Vector2(8, 0), 50, TITLE, Color("fff1d6"), 12))
 		parts.append(_label(BLURBS(i), 22, Vector2(0, 142), 230))
@@ -160,19 +180,22 @@ func hud() -> void:
 		t.tween_property(l, "modulate:a", 0.0, 0.6)
 
 func _process(_delta: float) -> void:
+	var mat: ShaderMaterial = overlay.material
+	mat.set_shader_parameter("style", game.sim.level.world)
+	mat.set_shader_parameter("frame", 0.0 if game.reduced else floorf(Time.get_ticks_msec() / 83.0))
 	if is_instance_valid(hud_draw):
 		hud_draw.queue_redraw()
 
 func _draw_hud() -> void:
 	for i in 3:
-		var t: Texture2D = game.view.tex("heart%d" % (1 if i < game.hp else 0))
+		var t: Texture2D = game.view.art("heart%d" % (1 if i < game.hp else 0))
 		hud_draw.draw_texture(t, Vector2(26 + i * 58, 20 + (sin(game.view.clock * 5.0) * 2.0 if game.hp == 1 else 0.0)))
-	hud_draw.draw_texture_rect(game.view.tex("drop0"), Rect2(1070, 22, 52, 52), false)
+	hud_draw.draw_texture_rect(game.view.art("drop0"), Rect2(1070, 22, 52, 52), false)
 	hud_draw.draw_string_outline(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 12, INK)
 	hud_draw.draw_string(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color("fff1d6"))
 	for i in 3:
-		var t: Texture2D = game.view.tex("page")
-		hud_draw.draw_texture_rect(t, Rect2(560 + i * 56, 14, 52, 57), false, Color.WHITE if i < game.pages else Color(0, 0, 0, 0.4))
+		var t: Texture2D = game.view.art("page")
+		hud_draw.draw_texture_rect(t, Rect2(560 + i * 56, 14, 52, 57), false, Color.WHITE if i < game.pages else Color(0.45, 0.45, 0.5, 0.6))
 
 func pause() -> void:
 	_clear()
@@ -190,7 +213,9 @@ func complete() -> void:
 	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
 	var secs := int(game.play_time)
 	_label("Time %d:%02d     Ink drops %d/%d\nColour pages %d/3" % [secs / 60, secs % 60, game.drops, game.sim.level.inks.size(), game.pages], 34, Vector2(330, 230), 620).size.y = 110
-	_art("hero_jump0", Vector2(540, 320), 1.0)
+	var h := _art("w%d/hero_jump0" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
+	if game.world == 1:
+		h.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if last:
 		_button("CHAPTER SELECT", Vector2(450, 540), game.show_map).grab_focus()
 	else:

@@ -1,6 +1,6 @@
 """Level layouts. Writes levels/w*.json and paints every platform to match."""
-import json, math, random, sys
-from paint import *
+import importlib, json, math, os, random, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "styles"))
 
 FLOOR = 600
 
@@ -25,15 +25,15 @@ class L:
     def door(s, x, y=FLOOR): s.d['door'] = [x, y]; s.d['width'] = x + 260
 
 def inkwood():
-    l = L(0, 'The Inkwood', 'Stomp the blots. Ride the words.', {})
-    l.hint(0, 'A / D to run, Space to jump. Land on blots to squash them.')
+    l = L(0, 'The Inkwood', 'Stomp the grumps. Ride the clouds.', {})
+    l.hint(0, 'A / D to run, Space to jump. Land on grumps to squash them.')
     l.ground(0, 900); l.walker(620, 140); l.block(330, 490, 150); l.inks(350, 460, 440, 4)
     l.ground(1040, 1600); l.inks(900, 1040, 500, 3, 60); l.thorns(1260, 90); l.walker(1490, 90)
     l.block(1180, 480, 110); l.block(1360, 370, 130); l.page(1425, 310)
-    l.ground(1760, 2300); l.post(1810); l.hint(1780, 'Red inkcaps fling you up high.')
+    l.ground(1760, 2300); l.post(1810); l.hint(1780, 'Red mushrooms fling you up high.')
     l.bounce(2040); l.block(2150, 350, 150, 430); l.inks(2040, 2040, 300, 1); l.inks(2170, 2280, 300, 4)
     l.ground(2300, 2560); l.walker(2440, 90)
-    l.hint(2400, 'Words are solid here. Hop on the balloon.')
+    l.hint(2400, 'Catch a ride on the sleepy cloud.')
     l.slide(2660, 600, 3260, 600, 200, 7.0); l.inks(2750, 3200, 520, 6, 50)
     l.ground(3360, 3900); l.post(3420); l.walker(3640, 160); l.flyer(3800, 430, 90)
     l.slide(4000, 560, 4000, 330, 170, 5.0); l.block(4140, 340, 220); l.page(4250, 270); l.inks(4160, 4340, 300, 4)
@@ -43,11 +43,11 @@ def inkwood():
     return l.d
 
 def floorboards():
-    l = L(1, 'Under the Floorboards', 'Unfold the paper glider.', dict(glide=True))
-    l.hint(0, 'Hold Space while falling to glide on paper.')
+    l = L(1, 'The Moonlit Keep', 'Spread your cape to glide.', dict(glide=True))
+    l.hint(0, 'Hold Space while falling to glide.')
     l.ground(0, 640); l.block(380, 480, 140); l.block(560, 370, 150); l.inks(720, 1080, 380, 6)
     l.ground(1150, 1600); l.walker(1330, 120); l.thorns(1490, 70)
-    l.hint(1500, 'Spools bounce. Bounce, then glide the long way.')
+    l.hint(1500, 'Velvet springs bounce. Bounce, then glide the long way.')
     l.bounce(1700, 640); l.block(1600, 640, 200, 140); l.block(1820, 300, 120); l.page(1880, 230)
     l.inks(2000, 2550, 280, 7); l.ground(2620, 3150); l.post(2680); l.walker(2920, 150, speed=90); l.flyer(3080, 420, 70)
     l.slide(3270, 560, 3270, 360, 150, 4.0); l.orbit(3600, 430, 110, 150, 6.0); l.page(3600, 210)
@@ -58,7 +58,7 @@ def floorboards():
     return l.d
 
 def afterhours():
-    l = L(2, 'After Hours', 'Wall jumps and ink dashes in the rain.', dict(walljump=True, dash=True))
+    l = L(2, 'After Hours', 'Wall jumps and ink dashes under a red moon.', dict(walljump=True, dash=True))
     l.hint(0, 'Shift dashes. Jump, then dash across wide gaps.')
     l.ground(0, 500); l.inks(560, 780, 470, 4, 50)
     l.ground(860, 1350, 560); l.walker(1100, 150, 560, 90)
@@ -104,117 +104,19 @@ def clockwork():
     l.bounce(6560); l.block(6660, 340, 140, 440); l.ground(7150, 7900); l.inks(6850, 7100, 300, 5); l.door(7700)
     return l.d
 
-WORLD_LOOK = [
-    dict(body='#1d4a45', dark='#0e2628', cap='#4f9a6a', tuft='#86c97a', stone=True),
-    dict(body='#a5673a', dark='#5e3420', cap='#d99a55', tuft=None, stone=False),
-    dict(body='#3a2d63', dark='#1c1538', cap='#e0559f', tuft=None, stone=False),
-    dict(body='#9a7bc4', dark='#604a8c', cap='#ffe0ee', tuft='#ffd0e4', stone=False),
-    dict(body='#4f6b4c', dark='#24382b', cap='#e0a83a', tuft=None, stone=False),
-]
-
-def paint_block(world, w, h, ceiling, seed):
-    k = WORLD_LOOK[world]; h = min(h, 760); pad = 16
-    s, c = canvas(w + pad * 2, h + pad * 2)
-    r = random.Random(seed)
-    c.translate(pad, pad)
-    if ceiling:
-        c.translate(0, h); c.scale(1, -1)
-    outline = [(2, 4), (w - 2, 4), (w, h - 4), (w * 0.66, h), (w * 0.33, h - 6), (0, h - 2)]
-    wobble_path(c, outline, 3, seed)
-    g = cairo.LinearGradient(0, 0, 0, min(h, 200)); g.add_color_stop_rgb(0, *rgb(k['body'])[:3]); g.add_color_stop_rgb(1, *rgb(k['dark'])[:3])
-    c.set_source(g); c.fill_preserve(); c.save(); c.clip_preserve(); c.new_path()
-    if k['stone']:
-        y = 26
-        while y < h:
-            x = r.uniform(-30, 0)
-            while x < w:
-                rw = r.uniform(34, 74)
-                blob(c, x + rw / 2, y + 14, rw / 2 - 3, 14, rgb(mix(k['body'], '#000000', min(0.6, y / 300 + r.uniform(0, 0.2)))), 3)
-                c.set_source_rgba(1, 1, 1, 0.10); c.arc(x + rw / 2 - 6, y + 9, rw * 0.18, math.pi, math.pi * 1.8); c.set_line_width(3); c.stroke()
-                x += rw
-            y += 30
-    elif world == 1:
-        for y in range(34, h, 36):
-            limb(c, [(0, y), (w, y + r.uniform(-3, 3))], 4, k['dark'])
-            for _ in range(int(w / 70)):
-                x = r.uniform(0, w); limb(c, [(x, y - 22), (x + 26, y - 20 + r.uniform(-5, 5)), (x + 56, y - 22)], 2, k['dark'])
-            x = r.uniform(30, 160)
-            while x < w:
-                limb(c, [(x, y - 34), (x, y)], 4, k['dark']); blob(c, x - 9, y - 17, 3, 3, '#3a2014', 0); x += r.uniform(130, 260)
-    elif world == 2:
-        for y in range(34, h, 24):
-            for x in range(-20 + (y // 24 % 2) * 20, w, 40):
-                c.rectangle(x + 2, y, 36, 20); c.set_source_rgba(*rgb(mix(k['body'], '#e0559f' if r.random() < 0.12 else '#000000', r.uniform(0.05, 0.4)))); c.fill()
-                if r.random() < 0.04: c.rectangle(x + 8, y + 3, 14, 14); c.set_source_rgba(*rgb('#ffd27a', 0.9)); c.fill()
-    elif world == 3:
-        for _ in range(int(w * min(h, 200) / 1400)):
-            blob(c, r.uniform(0, w), r.uniform(20, min(h, 260)), r.uniform(10, 30), r.uniform(8, 20), rgb('#ffd3ee', r.uniform(0.08, 0.22)), 0)
-    else:
-        for x in range(46, w, 110):
-            for y in range(70, max(71, min(h, 500)), 110):
-                for rr in (34, 22):
-                    c.arc(x, y, rr, 0, math.tau); c.set_source_rgba(*rgb('#e0a83a', 0.55)); c.set_line_width(4); c.stroke()
-                blob(c, x, y, 7, 7, '#e0a83a', 3)
-    for _ in range(int(w * min(h, 220) / 500)):
-        blob(c, r.uniform(0, w), r.uniform(10, min(h, 260)), 1.6, 1.6, rgb('#ffffff' if r.random() < 0.4 else '#000000', 0.22), 0)
-    c.restore(); c.set_source_rgb(*INK); c.set_line_width(6); c.stroke()
-    # cap
-    poly(c, [(-6, 0), (w + 6, -2), (w + 4, 15), (w * 0.75, 20), (w * 0.5, 14), (w * 0.25, 21), (-4, 16)], k['cap'], 5, 2, seed + 1)
-    limb(c, [(8, 5), (w - 8, 4)], 3, mix(k['cap'], '#ffffff', 0.5))
-    if k['tuft']:
-        x = r.uniform(6, 30)
-        while x < w - 8:
-            if world == 0:
-                for dx in (-7, 0, 7): poly(c, [(x + dx - 4, 3), (x + dx * 1.8, r.uniform(-13, -6)), (x + dx + 4, 3)], k['tuft'], 2.5)
-            else:
-                for dx, rr in ((-10, 8), (2, 11), (14, 7)): blob(c, x + dx, 2, rr, rr * 0.8, k['tuft'], 0)
-            x += r.uniform(36, 90)
-    return texture(to_image(s), 22, 12, seed)
-
-def paint_thorns(world, w, down):
-    s, c = canvas(w + 16, 44)
-    c.translate(8, 8)
-    if down:
-        c.translate(0, 28); c.scale(1, -1)
-    col = ['#2a1038', '#c9d8de', '#38f2e0', '#e86aa8', '#d8a040'][world]
-    n = max(2, w // 22)
-    for i in range(n):
-        x = i * w / n
-        poly(c, [(x, 28), (x + w / n * 0.55, 0 if i % 2 else 6), (x + w / n, 28)], col, 4)
-    return to_image(s)
-
-def paint_mover(world, w):
-    s, c = canvas(w + 40, 90)
-    c.translate(20, 8)
-    if world == 0:  # speech balloon
-        blob(c, w / 2, 26, w / 2 + 6, 28, '#fffdf4', 6)
-        poly(c, [(w * 0.28, 50), (w * 0.2, 76), (w * 0.44, 52)], '#fffdf4', 5)
-        blob(c, w * 0.36, 45, 22, 8, '#fffdf4', 0)
-        for k in range(3): blob(c, w / 2 - 22 + k * 22, 26, 5, 5, '#140d14', 0)
-        limb(c, [(14, 2), (w - 14, 2)], 6, '#140d14')
-    elif world == 4:
-        poly(c, [(0, 0), (w, 0), (w - 6, 24), (6, 24)], '#c8963c', 6)
-        for x in range(16, w, 28): blob(c, x, 12, 5, 5, '#5a4418', 2)
-        blob(c, w / 2, 40, 17, 17, '#8a6a2a', 5); blob(c, w / 2, 40, 5, 5, '#ffd98a', 2)
-    else:
-        col = ['', '#e8c99a', '#5a5a8a', '#f6d8f0'][world]
-        poly(c, [(0, 0), (w, 0), (w - 4, 24), (4, 24)], col, 6, 2, w)
-        for x in range(20, w - 8, 34): limb(c, [(x, 6), (x + 12, 18)], 3, mix(col, '#000000', 0.35))
-        if world == 1:
-            limb(c, [(10, 24), (w / 2, 52), (w - 10, 24)], 3)
-    return texture(to_image(s), 16, 10, w)
-
 def build(root):
     for i, d in enumerate([f() for f in (inkwood, floorboards, afterhours, dreamwalker, clockwork)]):
-        art = f'{root}/art'
+        style = importlib.import_module(f'w{i}')
+        out = f'{root}/art/w{i}'
+        os.makedirs(out, exist_ok=True)
         for n, (x, y, w, h) in enumerate(d['solids']):
-            save(paint_block(d['world'], w, h, y <= 0, i * 100 + n), f'{art}/l{i}_s{n}.webp', 90)
+            style.block(w, h, y <= 0, i * 100 + n).save(f'{out}/s{n}.webp', quality=90, method=4)
         for n, (x, y, w, h) in enumerate(d['hazards']):
-            paint_thorns(i, w, y == 70).save(f'{art}/l{i}_h{n}.png')
+            style.hazard(w, y == 70).save(f'{out}/h{n}.png')
         for n, m in enumerate(d['movers']):
-            paint_mover(i, m['w']).save(f'{art}/l{i}_m{n}.png')
+            style.mover(m['w']).save(f'{out}/m{n}.png')
         json.dump(d, open(f'{root}/levels/w{i}.json', 'w'), separators=(',', ':'))
-        print(d['name'], d['width'], len(d['solids']), 'solids', len(d['enemies']), 'enemies', len(d['inks']), 'drops', len(d['pages']), 'pages')
+        print(d['name'], d['width'], len(d['solids']), 'solids')
 
 if __name__ == '__main__':
     build('..')

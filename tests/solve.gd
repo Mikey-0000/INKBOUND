@@ -22,7 +22,7 @@ func _init() -> void:
 		var ok := true
 		var started := Time.get_ticks_msec()
 		for goal in goals:
-			var best := search(sim, goal[0])
+			var best := search(sim, goal[0], goal[1] == "door")
 			if best.is_empty():
 				print("FAIL world %d: cannot reach %s at %s (got as far as %s)" % [w + 1, goal[1], goal[0], reached])
 				ok = false
@@ -36,7 +36,9 @@ func _init() -> void:
 
 var reached := Vector2.ZERO
 
-func search(sim: Sim, goal: Vector2) -> Array:
+## A page only counts once the courier has also landed somewhere safe again,
+## so the route never leaves him doomed in mid-air.
+func search(sim: Sim, goal: Vector2, is_door: bool) -> Array:
 	var ab: Dictionary = sim.level.abilities
 	var actions := []
 	for ax in [1.0, -1.0, 0.0]:
@@ -48,7 +50,7 @@ func search(sim: Sim, goal: Vector2) -> Array:
 				actions.append([ax, j, false, true])
 	var heap := []
 	var seen := {}
-	_push(heap, [0.0, sim.save_state(), 0])
+	_push(heap, [0.0, sim.save_state(), 0, false])
 	var count := 0
 	var closest := 1e9
 	while heap.size() and count < LIMIT:
@@ -57,11 +59,14 @@ func search(sim: Sim, goal: Vector2) -> Array:
 		for act in actions:
 			sim.load_state(node[1])
 			var bad := false
+			var got: bool = node[3]
 			for f in FRAMES:
 				if sim.step(act[0], act[1], act[2] and f == 0, act[3] and f == 0) != "" or "hurt" in sim.events:
 					bad = true
 					break
 				if absf(sim.x - goal.x) < 34.0 and absf(sim.y - goal.y) < 46.0:
+					got = true
+				if got and (is_door or sim.grounded):
 					return sim.save_state()
 			if bad:
 				continue
@@ -69,7 +74,7 @@ func search(sim: Sim, goal: Vector2) -> Array:
 			for m in sim.level.movers:
 				if absf(m.a[0] - sim.x) < 800.0:
 					moving = true
-			var key := [int(sim.x / 24), int(sim.y / 24), int(signf(sim.vx)), int(sim.vy / 250), sim.g, sim.dash_ready, sim.flip_ready, sim.held, sim.grounded, sim.wall, sim.ride, int(sim.t * 2.0) % 28 if moving else 0]
+			var key := [int(sim.x / 24), int(sim.y / 24), int(signf(sim.vx)), int(sim.vy / 250), sim.g, sim.dash_ready, sim.flip_ready, sim.held, sim.grounded, sim.wall, sim.ride, int(sim.t * 2.0) % 28 if moving else 0, got]
 			if seen.has(key):
 				continue
 			seen[key] = true
@@ -78,7 +83,7 @@ func search(sim: Sim, goal: Vector2) -> Array:
 				closest = d
 				reached = Vector2(sim.x, sim.y)
 			var cost: int = node[2] + 1
-			_push(heap, [absf(goal.x - sim.x) + absf(goal.y - sim.y) * 0.5 + cost * 6.0, sim.save_state(), cost])
+			_push(heap, [(0.0 if got else absf(goal.x - sim.x) + absf(goal.y - sim.y) * 0.5) + cost * 6.0, sim.save_state(), cost, got])
 	return []
 
 func _push(h: Array, item: Array) -> void:
