@@ -25,6 +25,9 @@ for i in range(12):
     wl, wn = ndimage.label(white)
     touching = np.unique(wl[ndimage.binary_dilation(c[..., 3] == 0, iterations=2) & white])
     c[..., 3][np.isin(wl, touching[touching > 0])] = 0
+    big = ndimage.sum(np.ones(wl.shape), wl, range(1, wn + 1))
+    low = np.array([o[0].start > 200 for o in ndimage.find_objects(wl)])        # below the face
+    c[..., 3][np.isin(wl, 1 + np.nonzero((big > 25) & low)[0])] = 0
     top = c[:170]
     purple = (top[..., 3] > 0) & (top[..., 2].astype(int) > top[..., 1] + 6) & (top[..., 0] < 140)
     cells.append(Image.fromarray(c)); hats.append(np.nonzero(purple)[1].mean())
