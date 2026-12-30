@@ -1,8 +1,8 @@
-"""Chapter covers, title runner frames and close-ups, composed from each world's art."""
+"""Chapter covers, composed from each world's art."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'styles'))
 from common import *
-import w0
+import json
 
 CW, CH = 232, 300
 
@@ -28,7 +28,14 @@ def cover(w):
     out.alpha_composite(boss, ((CW - boss.width) // 2 + 22, 66))
     s = img(w, 's0').crop((10, 6, 10 + CW + 8, 100))
     out.alpha_composite(s, (-4, 226))
-    hero = fit(img(w, 'hero_victory3'), 96, px)
+    if w == 0:   # a drawing from the courier's wave
+        m = json.load(open('../art/courier/manifest.json'))
+        i, (fw, fh) = m['anims']['wave']['n'] // 2, m['frame']
+        sheet = Image.open('../art/courier/wave.png').convert('RGBA')
+        x, y = (i % m['cols']) * fw, (i // m['cols']) * fh
+        hero = fit(sheet.crop((x, y, x + fw, y + fh)), 100)
+    else:
+        hero = fit(img(w, 'hero_victory3'), 96, px)
     out.alpha_composite(hero, (14, 238 - hero.height + 4))
     # binding and ink border
     s, c = canvas(CW, CH)
@@ -41,13 +48,9 @@ def cover(w):
     out.save(f'../art/covers/cover{w}.png')
 
 def build():
-    os.makedirs('../art/covers', exist_ok=True); os.makedirs('../art/intro', exist_ok=True)
+    os.makedirs('../art/covers', exist_ok=True)
     for w in range(5):
         cover(w)
-    for f in range(12):
-        w0.hero('run', f, 1, True).save(f'../art/intro/run{f}.png')
-    for name, (pose_, f) in dict(calm=('idle', 0), blink=('idle', 8), happy=('victory', 6), grit=('start', 1), shock=('fall', 0)).items():
-        w0.hero(pose_, f, 3, True).save(f'../art/intro/face_{name}.webp', quality=92)
 
 if __name__ == '__main__':
     build()

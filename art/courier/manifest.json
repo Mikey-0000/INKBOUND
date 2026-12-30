@@ -1,0 +1,169 @@
+{
+ "frame": [
+  324,
+  247
+ ],
+ "cols": 8,
+ "anchor": [
+  162.0,
+  228.0
+ ],
+ "scale": 0.6,
+ "anims": {
+  "idle": {
+   "n": 16,
+   "fps": 10,
+   "loop": true
+  },
+  "idle_blink": {
+   "n": 5,
+   "fps": 16,
+   "loop": false
+  },
+  "idle_look": {
+   "n": 34,
+   "fps": 12,
+   "loop": false
+  },
+  "idle_tap": {
+   "n": 12,
+   "fps": 12,
+   "loop": true
+  },
+  "idle_stretch": {
+   "n": 30,
+   "fps": 12,
+   "loop": false
+  },
+  "idle_yawn": {
+   "n": 32,
+   "fps": 11,
+   "loop": false
+  },
+  "surprise": {
+   "n": 10,
+   "fps": 14,
+   "loop": false
+  },
+  "wave": {
+   "n": 16,
+   "fps": 12,
+   "loop": true
+  },
+  "walk": {
+   "n": 16,
+   "fps": 14,
+   "loop": true
+  },
+  "run": {
+   "n": 16,
+   "fps": 18,
+   "loop": true
+  },
+  "sprint": {
+   "n": 8,
+   "fps": 20,
+   "loop": true
+  },
+  "start": {
+   "n": 7,
+   "fps": 20,
+   "loop": false
+  },
+  "skid": {
+   "n": 10,
+   "fps": 16,
+   "loop": false
+  },
+  "turn": {
+   "n": 7,
+   "fps": 18,
+   "loop": false
+  },
+  "antic": {
+   "n": 3,
+   "fps": 24,
+   "loop": false
+  },
+  "ascent": {
+   "n": 6,
+   "fps": 14,
+   "loop": false
+  },
+  "apex": {
+   "n": 6,
+   "fps": 12,
+   "loop": false
+  },
+  "fall": {
+   "n": 6,
+   "fps": 14,
+   "loop": true
+  },
+  "land": {
+   "n": 8,
+   "fps": 18,
+   "loop": false
+  },
+  "land_hard": {
+   "n": 14,
+   "fps": 16,
+   "loop": false
+  },
+  "stomp": {
+   "n": 8,
+   "fps": 16,
+   "loop": false
+  },
+  "bounce": {
+   "n": 9,
+   "fps": 16,
+   "loop": false
+  },
+  "wall": {
+   "n": 8,
+   "fps": 12,
+   "loop": true
+  },
+  "dash": {
+   "n": 8,
+   "fps": 20,
+   "loop": false
+  },
+  "glide": {
+   "n": 12,
+   "fps": 12,
+   "loop": true
+  },
+  "ride": {
+   "n": 10,
+   "fps": 14,
+   "loop": true
+  },
+  "celebrate": {
+   "n": 34,
+   "fps": 14,
+   "loop": false
+  },
+  "hurt": {
+   "n": 10,
+   "fps": 16,
+   "loop": false
+  },
+  "recover": {
+   "n": 30,
+   "fps": 13,
+   "loop": false
+  },
+  "read_letter": {
+   "n": 20,
+   "fps": 10,
+   "loop": false
+  },
+  "determined": {
+   "n": 14,
+   "fps": 12,
+   "loop": false
+  }
+ }
+}

@@ -14,7 +14,7 @@ def build(world, root):
         def simple(name, f):
             p = base(name, f); p['eyes'] = plain.get(p['eyes'], p['eyes']); p['mouth'] = 'o' if p['mouth'] == 'o' else 'smile'; return p
         m.pose = simple
-    for name, n in POSES.items():
+    for name, n in (POSES.items() if world else []):   # chapter 1 uses tools/rig
         for f in range(n):
             m.hero(name, f).save(f'{out}/hero_{name}{f}.png')
     for f in range(4):

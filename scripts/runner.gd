@@ -1,21 +1,34 @@
 class_name Runner
 extends Control
-## The courier jogging across the title page with a letter to deliver.
+## The courier running onto the title page, skidding up and waving a letter.
 
 var age := 0.0
-var frames: Array[Texture2D] = []      ## held so they stay alive between draws
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for i in 12:
-		frames.append(load("res://art/intro/run%d.png" % i))
+	Flipbook.courier("cine")
 
 func _process(delta: float) -> void:
 	age += delta
 	queue_redraw()
 
 func _draw() -> void:
-	var t := frames[int(age * 14.0) % 12]
-	var x := lerpf(-260.0, 210.0, 1.0 - pow(1.0 - clampf(age / 1.6, 0.0, 1.0), 3.0))
-	draw_set_transform(Vector2(x, 600), 0.0, Vector2.ONE * 0.62)
-	draw_texture(t, Vector2(-230, -330))
+	var f := Flipbook.courier("cine")
+	var u := clampf(age / 1.6, 0.0, 1.0)
+	var x := lerpf(-260.0, 230.0, 1.0 - pow(1.0 - u, 3.0))
+	var anim := "run"
+	var t := age
+	if age >= 1.6:
+		var rest := fmod(age - 1.6, 9.0)
+		var wave := Flipbook.length(f, "wave")
+		var look := Flipbook.length(f, "idle_look")
+		if rest < wave:
+			anim = "wave"
+			t = rest
+		elif rest < wave + 2.5:
+			anim = "determined"
+			t = rest - wave
+		else:
+			anim = "idle_look"
+			t = minf(rest - wave - 2.5, look - 0.01)
+	Flipbook.draw_courier(self, anim, Flipbook.index(f, anim, t), Vector2(x, 660), 0.95, 1.0, 1.0, Color.WHITE, "cine")

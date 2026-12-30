@@ -14,6 +14,11 @@ Same courier, same game, but every chapter is drawn from scratch in its own art 
 | 4. Dreamwalker | child's crayon drawing | gravity flip |
 | 5. The Clockwork Eraser | cut-paper craft | a chase using your moves |
 
+## The prologue
+Begin the story plays an animated comic, the courier breaks out of its last panel, and you are playing: a tree that wakes and lifts you a path, an acorn that charges and gets dizzy, the eraser turning the page to pencil, a paint pot that brings it back with a giant brush and a leaf bridge, a big bird across the ravine and a letter to post. A test bot running straight through takes about 46 seconds after the comic; exploring takes longer. It can be skipped from the pause menu.
+
+The **Animation Room** on the title screen plays every courier and cast animation, with frame stepping, speed and onion skin.
+
 ## Bosses
 Each chapter ends in a boss room, and each boss is beaten with that chapter's move.
 
@@ -37,15 +42,18 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
 ## Build and test
     python3 tools/levels.py   # run inside tools/: level JSON and platform art
     python3 tools/audio.py    # music and sound effects
+    cd tools/rig && python3 bake.py && python3 cast.py   # courier and cast animation
+    python3 tools/showcase_level.py                      # prologue layout
     cd tools && python3 ui_art.py          # menu paper
     cd tools/styles && python3 build.py    # backdrops, courier, enemies, items, effects
-    cd tools && python3 covers.py          # chapter covers, comic close-ups
+    cd tools && python3 covers.py          # chapter covers
     godot --headless --import .
     godot --headless -s tests/solve.gd                    # every page, boss and exit is beatable
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving
+    godot --headless --fixed-fps 60 -s tests/showcase.gd  # a bot plays the prologue
     godot --headless --export-release Web build/web/index.html
 
 The art tools need `pycairo`, `numpy` and `Pillow`; audio needs `ffmpeg`. The web build is served from the `gh-pages` branch.
 
 ## Not done yet
-No touch controls. Frame rate has not been measured on real hardware and controller input has not been tried on a physical pad.
+The new animation library covers the courier in chapter 1 and the prologue. Chapters 2 to 5 still use their earlier sprites. All drawings are made by code, not by an illustrator. No touch controls. Frame rate has not been measured on real hardware and controller input has not been tried on a physical pad.

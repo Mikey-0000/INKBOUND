@@ -19,7 +19,10 @@ Game feel: hit-stop and camera punch on impacts, slow motion when a boss falls, 
 ## Presentation layer
 Art and camera never touch the simulation (`scripts/sim.gd`).
 
-- `hero_anim.gd` picks the courier's drawn frame and simulates the cape.
+- `courier_anim.gd` picks chapter 1's courier drawing from real speed, direction and state; `flipbook.gd` loads the sheets. `hero_anim.gd` does the same for chapters 2 to 5 and simulates the cape.
+- Drawings are posed key by key (`tools/rig/anim.py`), with eased breakdowns, smear frames on fast actions and follow-through on cape, scarf, hood and satchel.
+- `showcase.gd` scripts the prologue's set pieces; `sketch.gd` is the pencil-and-paint shader; `panel_break.gd` is the burst out of the comic.
+- `anim_room.gd` previews every animation.
 - `camera_director.gd` follows with look-ahead, plays the chapter opening shot, closes in on boss arrivals and victory.
 - `inkwood_scene.gd` is chapter 1's living set: trees that watch and react, a sun with moods, swaying plants, birds, butterflies, falling leaves, a windmill. Background gets a haze wash so platforms stay readable.
 - `fx.gd` plays drawn effects and lettered sound words.

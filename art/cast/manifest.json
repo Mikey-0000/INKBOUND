@@ -1,0 +1,383 @@
+{
+ "acorn": {
+  "frame": [
+   198,
+   179
+  ],
+  "anchor": [
+   99.2,
+   167.4
+  ],
+  "scale": 0.62,
+  "anims": {
+   "idle": {
+    "n": 12,
+    "fps": 9,
+    "loop": true,
+    "cols": 8
+   },
+   "walk": {
+    "n": 10,
+    "fps": 12,
+    "loop": true,
+    "cols": 8
+   },
+   "notice": {
+    "n": 10,
+    "fps": 14,
+    "loop": false,
+    "cols": 8
+   },
+   "antic": {
+    "n": 12,
+    "fps": 12,
+    "loop": false,
+    "cols": 8
+   },
+   "charge": {
+    "n": 6,
+    "fps": 18,
+    "loop": true,
+    "cols": 6
+   },
+   "skid": {
+    "n": 8,
+    "fps": 14,
+    "loop": false,
+    "cols": 8
+   },
+   "dizzy": {
+    "n": 14,
+    "fps": 12,
+    "loop": true,
+    "cols": 8
+   },
+   "squash": {
+    "n": 14,
+    "fps": 15,
+    "loop": false,
+    "cols": 8
+   }
+  }
+ },
+ "tree": {
+  "frame": [
+   512,
+   536
+  ],
+  "anchor": [
+   192.0,
+   520.0
+  ],
+  "scale": 0.8,
+  "anims": {
+   "asleep": {
+    "n": 8,
+    "fps": 7,
+    "loop": true,
+    "cols": 8
+   },
+   "wake": {
+    "n": 28,
+    "fps": 10,
+    "loop": false,
+    "cols": 8
+   },
+   "awake": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "worried": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   }
+  },
+  "eyes": [
+   [
+    -26,
+    -250
+   ],
+   [
+    34,
+    -250
+   ]
+  ],
+  "palms": [
+   [
+    140.0,
+    -120.0
+   ],
+   [
+    275.0,
+    -210.0
+   ]
+  ]
+ },
+ "flower0": {
+  "frame": [
+   97,
+   127
+  ],
+  "anchor": [
+   48.75,
+   118.5
+  ],
+  "scale": 0.75,
+  "anims": {
+   "sway": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "dance": {
+    "n": 16,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "flower1": {
+  "frame": [
+   97,
+   127
+  ],
+  "anchor": [
+   48.75,
+   118.5
+  ],
+  "scale": 0.75,
+  "anims": {
+   "sway": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "dance": {
+    "n": 16,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "flower2": {
+  "frame": [
+   97,
+   127
+  ],
+  "anchor": [
+   48.75,
+   118.5
+  ],
+  "scale": 0.75,
+  "anims": {
+   "sway": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "dance": {
+    "n": 16,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "bird": {
+  "frame": [
+   104,
+   88
+  ],
+  "anchor": [
+   52.0,
+   78.4
+  ],
+  "scale": 0.8,
+  "anims": {
+   "perch": {
+    "n": 12,
+    "fps": 5,
+    "loop": true,
+    "cols": 8
+   },
+   "startle": {
+    "n": 5,
+    "fps": 14,
+    "loop": false,
+    "cols": 5
+   },
+   "fly": {
+    "n": 6,
+    "fps": 16,
+    "loop": true,
+    "cols": 6
+   }
+  }
+ },
+ "bigbird": {
+  "frame": [
+   364,
+   266
+  ],
+  "anchor": [
+   175.0,
+   224.0
+  ],
+  "scale": 0.7,
+  "anims": {
+   "fly": {
+    "n": 12,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   },
+   "carry": {
+    "n": 12,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "mushroom": {
+  "frame": [
+   184,
+   144
+  ],
+  "anchor": [
+   92.0,
+   132.8
+  ],
+  "scale": 0.8,
+  "anims": {
+   "idle": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "squash": {
+    "n": 10,
+    "fps": 18,
+    "loop": false,
+    "cols": 8
+   }
+  }
+ },
+ "brush": {
+  "frame": [
+   224,
+   336
+  ],
+  "anchor": [
+   77.0,
+   323.4
+  ],
+  "scale": 0.7,
+  "anims": {
+   "sweep": {
+    "n": 8,
+    "fps": 12,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "leaf": {
+  "frame": [
+   162,
+   90
+  ],
+  "anchor": [
+   81.0,
+   36.0
+  ],
+  "scale": 0.9,
+  "anims": {
+   "unfold": {
+    "n": 10,
+    "fps": 16,
+    "loop": false,
+    "cols": 8
+   }
+  }
+ },
+ "eraser": {
+  "frame": [
+   405,
+   315
+  ],
+  "anchor": [
+   202.5,
+   297.0
+  ],
+  "scale": 0.75,
+  "anims": {
+   "rub": {
+    "n": 8,
+    "fps": 14,
+    "loop": true,
+    "cols": 8
+   }
+  }
+ },
+ "inkpot": {
+  "frame": [
+   165,
+   165
+  ],
+  "anchor": [
+   82.5,
+   153.0
+  ],
+  "scale": 0.75,
+  "anims": {
+   "idle": {
+    "n": 8,
+    "fps": 8,
+    "loop": true,
+    "cols": 8
+   },
+   "splash": {
+    "n": 10,
+    "fps": 16,
+    "loop": false,
+    "cols": 8
+   }
+  }
+ },
+ "mailbox": {
+  "frame": [
+   165,
+   202
+  ],
+  "anchor": [
+   75.0,
+   187.5
+  ],
+  "scale": 0.75,
+  "anims": {
+   "idle": {
+    "n": 8,
+    "fps": 6,
+    "loop": true,
+    "cols": 8
+   },
+   "happy": {
+    "n": 8,
+    "fps": 12,
+    "loop": false,
+    "cols": 8
+   }
+  }
+ }
+}

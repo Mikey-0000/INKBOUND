@@ -30,10 +30,13 @@ var _page := 1
 var _played := {}
 var _drain: Array[ShaderMaterial] = []
 var _over: Control
+var _art := {}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	for n in ["sky.webp", "far.webp", "mid.webp", "sun2.png", "sun3.png", "mark_mill.png", "blades.png", "mark_house.png", "mark_village.png", "mark_oak.png", "s0.webp"]:
+		_art[n.get_slice(".", 0)] = load("res://art/w0/" + n)
 	_over = Control.new()
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_draw_over)
@@ -71,61 +74,139 @@ func _panel(rect: Rect2, from: Vector2, at: float, tilt: float) -> Control:
 	panels.append({"node": p, "to": rect.position, "from": rect.position + from, "at": at})
 	return p
 
-func _img(on: Control, path: String, pos: Vector2, scale := 1.0, mat: Material = null) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = load(path)
-	t.position = pos
-	t.scale = Vector2.ONE * scale
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.material = mat
-	on.add_child(t)
-	return t
+## Adds a drawn layer to a panel. `paint` gets the layer and the shot's own clock.
+func _layer(p: Control, at: float, paint: Callable, mat: Material = null) -> Control:
+	var c := Control.new()
+	c.size = p.size
+	c.pivot_offset = p.size / 2.0
+	c.material = mat
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func(): paint.call(c, maxf(0.0, age - at)))
+	c.set_meta("at", at)
+	p.add_child(c)
+	return c
 
-func _pan(t: TextureRect, to: Vector2, secs: float) -> void:
-	t.create_tween().tween_property(t, "position", to, secs).set_trans(Tween.TRANS_SINE)
+## Slow camera moves: zoom from a to b while sliding by `slide`, over `secs`.
+func _camera(c: Control, a: float, b: float, slide: Vector2, secs: float) -> void:
+	c.set_meta("cam", [a, b, slide, secs])
 
-func _meadow(p: Control, shift: float, scale: float, drained: bool) -> void:
-	var m := _sh(drained)
-	var sky := _img(p, "res://art/w0/sky.webp", Vector2(-shift * 0.3, -60 * scale), scale, m)
-	var far := _img(p, "res://art/w0/far.webp", Vector2(-shift, p.size.y - 690 * scale), scale, m)
-	var mid := _img(p, "res://art/w0/mid.webp", Vector2(-shift * 1.4, p.size.y - 670 * scale), scale, m)
-	_pan(sky, sky.position + Vector2(-20, 0), 9.0)
-	_pan(far, far.position + Vector2(-50, 0), 9.0)
-	_pan(mid, mid.position + Vector2(-110, 0), 9.0)
+func _tex(c: CanvasItem, name: String, at: Vector2, scale := 1.0) -> void:
+	var t: Texture2D = _art[name]
+	c.draw_texture_rect(t, Rect2(at, t.get_size() * scale), false)
+
+## Sky and two ranks of hills, sliding at different speeds.
+func _country(c: CanvasItem, size: Vector2, x: float, scale: float) -> void:
+	_tex(c, "sky", Vector2(-40 - fmod(x * 0.05, 40.0), -60 * scale), scale)
+	_tex(c, "far", Vector2(-fmod(x * 0.25 + 200.0, 500.0), size.y - 690 * scale), scale)
+	_tex(c, "mid", Vector2(-fmod(x * 0.6 + 300.0, 700.0), size.y - 660 * scale), scale)
+
+func _ground(c: CanvasItem, y: float, x: float) -> void:
+	var t: Texture2D = _art["s0"]
+	var w := t.get_width() - 48.0
+	var start := -fmod(x, w)
+	while start < 1300.0:
+		c.draw_texture(t, Vector2(start - 24.0, y - 24.0))
+		start += w
+
+## Dark leaves close to the lens.
+func _foreground(c: CanvasItem, size: Vector2, x: float) -> void:
+	for i in 14:
+		var at := Vector2(fposmod(i * 137.0 - x, size.x + 200.0) - 100.0, size.y + 16.0)
+		for k in 3:
+			var a := -PI / 2.0 + (k - 1) * 0.5 + sin(age * 1.7 + i + k) * 0.08
+			var tip := at + Vector2.from_angle(a) * (52.0 + (i % 3) * 16.0)
+			var side := Vector2.from_angle(a + PI / 2.0) * 13.0
+			c.draw_colored_polygon(PackedVector2Array([at - side * 0.4, at.lerp(tip, 0.55) - side, tip, at.lerp(tip, 0.55) + side, at + side * 0.4]), Color("24361f"))
 
 func _build_page_one() -> void:
+	# wide: the whole country, waking up
 	var a := _panel(Rect2(60, 36, 1160, 350), Vector2(0, -460), 0.2, -0.008)
-	_meadow(a, 300, 1.0, false)
-	_img(a, "res://art/w0/sun3.png", Vector2(860, 20), 0.75)
-	_img(a, "res://art/w0/mark_mill.png", Vector2(150, 70), 0.95)
-	_img(a, "res://art/w0/blades.png", Vector2(98, 14), 0.8)
-	_img(a, "res://art/w0/mark_house.png", Vector2(420, 90), 0.92)
-	_img(a, "res://art/w0/mark_village.png", Vector2(780, 150), 0.8)
-	var b := _panel(Rect2(60, 408, 470, 280), Vector2(-560, 0), 2.6, 0.012)
-	_meadow(b, 900, 0.8, false)
-	var face := _img(b, "res://art/intro/face_calm.webp", Vector2(-20, -100), 0.45)
-	face.name = "face"
-	var c := _panel(Rect2(556, 408, 664, 280), Vector2(760, 0), 5.2, -0.012)
-	_meadow(c, 1400, 0.8, false)
-	_img(c, "res://art/w0/s0.webp", Vector2(-16, 216), 1.0)
-	var run := _img(c, "res://art/intro/run2.png", Vector2(-260, 30), 0.72)
-	run.name = "run"
+	var wide := _layer(a, 0.2, func(c: Control, t: float):
+		_country(c, c.size, t * 26.0, 1.0)
+		_tex(c, "sun3", Vector2(860, 26 - minf(t, 2.0) * 3.0 + sin(t * 2.0) * 4.0), 0.75)
+		_tex(c, "mark_mill", Vector2(150 - t * 8.0, 70), 0.95)
+		var hub := Vector2(150 - t * 8.0, 70) + Vector2(32, 26)
+		var blades: Texture2D = _art["blades"]
+		c.draw_set_transform(hub, t * 0.9, Vector2.ONE * 0.8)
+		c.draw_texture(blades, -blades.get_size() / 2.0)
+		c.draw_set_transform(Vector2.ZERO)
+		_tex(c, "mark_house", Vector2(420 - t * 10.0, 90), 0.92)
+		_tex(c, "mark_village", Vector2(780 - t * 12.0, 150), 0.8)
+		for i in 5:
+			var at := Vector2(-80 + t * (90.0 + i * 8.0) - i * 70.0, 70 + i * 17.0 + sin(t * 3.0 + i) * 9.0)
+			Flipbook.draw_cast(c, "bird", "fly", t + i * 0.13, at, 0.55)
+		_ground(c, 322, t * 14.0)
+		Flipbook.draw_courier(c, "walk", Flipbook.index(Flipbook.courier(), "walk", t), Vector2(300 + t * 46.0, 322), 0.36)
+		for i in 9:
+			Flipbook.draw_cast(c, "flower%d" % (i % 3), "dance", t + i * 0.2, Vector2(640 + i * 56.0 - t * 14.0, 326), 0.55)
+		_foreground(c, c.size, t * 60.0))
+	_camera(wide, 1.12, 1.0, Vector2(24, 0), 6.0)
+	# medium: he reads the address, then waves
+	var b := _panel(Rect2(60, 408, 470, 280), Vector2(-560, 0), 2.4, 0.012)
+	var medium := _layer(b, 2.4, func(c: Control, t: float):
+		_country(c, c.size, 620.0 + t * 8.0, 0.8)
+		_ground(c, 252, 300.0)
+		for i in 6:
+			Flipbook.draw_cast(c, "flower%d" % (i % 3), "dance" if t > 2.6 else "sway", t + i * 0.3, Vector2(30 + i * 84.0, 262), 0.85)
+		var f := Flipbook.courier("cine")
+		var read := 2.6
+		var anim := "read_letter" if t < read else "wave"
+		Flipbook.draw_courier(c, anim, Flipbook.index(f, anim, t if t < read else t - read), Vector2(215, 268), 0.98, 1.0, 1.0, Color.WHITE, "cine")
+		_foreground(c, c.size, 40.0 + t * 10.0))
+	_camera(medium, 1.0, 1.14, Vector2(-8, 16), 6.0)
+	# tracking: off he goes, and straight out of the frame
+	var d := _panel(Rect2(556, 408, 664, 280), Vector2(760, 0), 5.0, -0.012)
+	_layer(d, 5.0, func(c: Control, t: float):
+		_country(c, c.size, 900.0 + t * 420.0, 0.8)
+		_ground(c, 244, t * 520.0)
+		var k := clampf((t - 0.5) / 3.0, 0.0, 1.0)
+		var at := Vector2(lerpf(-110, 790, k * k * 0.6 + k * 0.4), 250)
+		if k > 0.0 and k < 1.0:
+			for i in 4:
+				c.draw_line(at + Vector2(-90 - i * 26, -40 - i * 18), at + Vector2(-190 - i * 40, -40 - i * 18), Color(1, 1, 1, 0.8), 5.0, true)
+		Flipbook.draw_courier(c, "run", Flipbook.index(Flipbook.courier("cine"), "run", t), at, 0.82, 1.0, 1.0, Color.WHITE, "cine")
+		_foreground(c, c.size, t * 800.0))
 
 func _build_page_two() -> void:
 	for p in panels:
 		p.node.queue_free()
 	panels.clear()
-	var a := _panel(Rect2(60, 36, 780, 648), Vector2(0, 760), PAGE_2 + 0.1, -0.01)
-	_meadow(a, 500, 1.4, true)
-	_img(a, "res://art/w0/sun2.png", Vector2(450, 40), 0.9, _sh(true))
-	_img(a, "res://art/w0/mark_oak.png", Vector2(180, 190), 1.0, _sh(true))
-	_img(a, "res://art/w0/s0.webp", Vector2(-16, 570), 1.0, _sh(true))
-	var rubber := _img(a, "res://art/w4/boss_attack.png", Vector2(820, 90), 1.5)
-	rubber.name = "eraser"
-	var b := _panel(Rect2(866, 36, 354, 648), Vector2(520, 0), PAGE_2 + 3.6, 0.014)
-	_meadow(b, 1800, 1.1, false)
-	var face := _img(b, "res://art/intro/face_shock.webp", Vector2(-105, 190), 0.47)
-	face.name = "face2"
+	# low angle: something very large, seen from the ground
+	var at := PAGE_2 + 0.1
+	var a := _panel(Rect2(60, 36, 780, 648), Vector2(0, 760), at, -0.01)
+	var back := _layer(a, at, func(c: Control, t: float):
+		_country(c, c.size, 500.0 + t * 6.0, 1.4)
+		_tex(c, "sun2", Vector2(450, 40), 0.9)
+		_tex(c, "mark_oak", Vector2(60, 250), 1.0)
+		_ground(c, 590, 0.0), _sh(true))
+	var front := _layer(a, at, func(c: Control, t: float):
+		var k := clampf((t - 1.0) / 3.2, 0.0, 1.0)
+		var shake := 0.0 if game.reduced or k <= 0.0 else 1.0
+		var pos := Vector2(lerpf(1150, 470, k) + sin(age * 17.0) * 16.0 * shake, 600 + sin(age * 9.0) * 30.0 * shake)
+		Flipbook.draw_cast(c, "eraser", "rub", t, pos, 2.1, -1.0, Color.WHITE, -0.1)
+		var f := Flipbook.courier("cine")
+		var anim := "surprise" if t > 1.3 else "idle_look"
+		Flipbook.draw_courier(c, anim, Flipbook.index(f, anim, maxf(0.0, t - 1.3)), Vector2(130, 606), 0.62, 1.0, 1.0, Color.WHITE, "cine")
+		for i in 16:
+			var u := fposmod(t * 0.7 + i * 0.137, 1.0)
+			if k > 0.1:
+				c.draw_circle(pos + Vector2(-190 - u * 230, -260 + (i % 7) * 50 + u * u * 190), 5.0 + (i % 3) * 3.0, Color("ef8fa8")))
+	_camera(back, 1.0, 1.12, Vector2(0, -22), 7.0)
+	_camera(front, 1.0, 1.08, Vector2(0, -12), 7.0)
+	# close-up: fright, then a set jaw
+	var at_b := PAGE_2 + 3.6
+	var b := _panel(Rect2(866, 36, 354, 648), Vector2(520, 0), at_b, 0.014)
+	var close := _layer(b, at_b, func(c: Control, t: float):
+		c.draw_rect(Rect2(Vector2.ZERO, c.size), Color("f2c23a") if age > PAGE_2 + 5.4 else Color("b9c4c0"))
+		var centre := Vector2(c.size.x / 2.0, 330)
+		for i in 20:
+			var ang := i * TAU / 20.0 + (age * 0.4 if not game.reduced else 0.0)
+			c.draw_colored_polygon(PackedVector2Array([centre, centre + Vector2.from_angle(ang) * 700.0, centre + Vector2.from_angle(ang + 0.14) * 700.0]), Color(1, 1, 1, 0.28))
+		var f := Flipbook.courier("cine")
+		var anim := "determined" if age > PAGE_2 + 5.4 else "surprise"
+		var since := age - PAGE_2 - 5.4 if anim == "determined" else t
+		Flipbook.draw_courier(c, anim, Flipbook.index(f, anim, since), Vector2(c.size.x / 2.0 - 30, 770), 2.2, 1.0, 1.0, Color.WHITE, "cine"))
+	_camera(close, 1.0, 1.12, Vector2(0, 30), 5.0)
 
 func _once(key: String, sfx: String) -> void:
 	if not _played.has(key):
@@ -148,36 +229,26 @@ func _process(delta: float) -> void:
 		p.node.position = (p.from as Vector2).lerp(p.to, back)
 		if t > 0.0:
 			_once("p%.1f" % p.at, "land")
-	var face := find_child("face", true, false) as TextureRect
-	if face:
-		var want := "calm"
-		if age > 4.2:
-			want = "happy"
-		elif age > 3.4 and age < 3.6:
-			want = "blink"
-		face.texture = load("res://art/intro/face_%s.webp" % want)
-		face.position.y = -100 + absf(sin(age * 6.0)) * (-10.0 if want == "happy" else 0.0)
-	var run := find_child("run", true, false) as TextureRect
-	if run:
-		var k := clampf((age - 5.6) / 2.6, 0.0, 1.0)
-		run.texture = load("res://art/intro/run%d.png" % (int(age * 14.0) % 12))
-		run.position = Vector2(lerpf(-280, 520, k), 30)
-	var eraser := find_child("eraser", true, false) as TextureRect
-	if eraser:
-		var k := clampf((age - PAGE_2 - 1.2) / 3.2, 0.0, 1.0)
+		for c in p.node.get_children():
+			if not c.has_meta("at"):
+				continue
+			if c.has_meta("cam") and not game.reduced:
+				var cam: Array = c.get_meta("cam")
+				var u := smoothstep(0.0, 1.0, (age - float(c.get_meta("at"))) / float(cam[3]))
+				c.scale = Vector2.ONE * lerpf(cam[0], cam[1], u)
+				c.position = (cam[2] as Vector2) * u
+			c.queue_redraw()
+	if age > 5.6:
+		_once("zip", "dash")
+	if _page == 2:
+		var k := clampf((age - PAGE_2 - 1.1) / 3.2, 0.0, 1.0)
 		if k > 0.0:
 			_once("erase", "erase")
-		var shudder := 0.0 if game.reduced else 1.0
-		eraser.position = Vector2(lerpf(800, 190, k) + sin(age * 17.0) * 16.0 * shudder, 90 + sin(age * 9.0) * 34.0 * shudder)
 		for m in _drain:
 			m.set_shader_parameter("drain", minf(1.0, k * 4.0))
 			m.set_shader_parameter("front", lerpf(0.78, -0.05, k))
-	var face2 := find_child("face2", true, false) as TextureRect
-	if face2 and age > PAGE_2 + 5.4:
-		face2.texture = load("res://art/intro/face_grit.webp")
-		_once("grit", "dash")
-		face2.position = Vector2(-135, 160)
-		face2.scale = Vector2.ONE * 0.52
+		if age > PAGE_2 + 5.4:
+			_once("grit", "jump")
 	_over.queue_redraw()
 	if age >= END:
 		done()
@@ -217,7 +288,7 @@ func _bubble(text: String, centre: Vector2, tail: Vector2, start: float, stop: f
 	var t := clampf((age - start) / 0.25, 0.0, 1.0)
 	var k := 1.0 + 2.6 * pow(t - 1.0, 3) + 1.6 * pow(t - 1.0, 2)
 	var width := HAND.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	var rad := Vector2(width / 2.0 + 34, 46) * k
+	var rad := Vector2(width / 2.0 + 46, 46) * k
 	var pts := PackedVector2Array()
 	for i in 40:
 		var a := i * TAU / 40.0
@@ -242,11 +313,11 @@ func _word(text: String, at: Vector2, size_px: int, start: float, col: Color) ->
 
 func _draw_over() -> void:
 	_caption("Once, every page was full of colour.", Vector2(92, 62), 1.0, PAGE_2)
-	_bubble("Morning! Letters to deliver!", Vector2(300, 450), Vector2(270, 510), 4.0, PAGE_2)
-	_word("ZIP!", Vector2(1040, 520), 62, 6.3, Color("f2c23a"))
+	_bubble("Morning! Letters to deliver!", Vector2(352, 446), Vector2(262, 505), 4.0, PAGE_2)
+	_word("ZIP!", Vector2(1040, 520), 62, 6.6, Color("f2c23a"))
 	_caption("Then something began to rub it all out.", Vector2(92, 62), PAGE_2 + 1.0, END)
 	_word("SKRRUB!", Vector2(420, 330), 84, PAGE_2 + 2.0, Color("ef8fa8"))
-	_bubble("Not on my round.", Vector2(1040, 190), Vector2(1045, 300), PAGE_2 + 5.6, END)
+	_bubble("Not on my round.", Vector2(1040, 160), Vector2(1045, 262), PAGE_2 + 5.6, END)
 	var skip := "Press Jump or click to skip"
 	var w := HAND.get_string_size(skip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	_over.draw_string_outline(HAND, Vector2(1260 - w, 712), skip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, INK)

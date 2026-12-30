@@ -98,12 +98,47 @@ func sound(sfx: String) -> void:
 	p.stream = load("res://audio/%s.ogg" % sfx)
 	p.play()
 
+## The prologue: a comic panel, then the showcase stretch of The Inkwood.
+func play_showcase() -> void:
+	ui.page.turn()
+	sound("turn")
+	get_tree().paused = false
+	world = 0
+	load_level("show")
+	state = "play"
+	music("w0")
+	ui.hud()
+	view.show = Showcase.new(self)
+	view.hide_hero = true
+	view.show.locked = true
+	view.show.scene = "panel"
+	var panel := PanelBreak.new()
+	panel.game = self
+	add_child(panel)
+	panel.finished.connect(func():
+		if view.show:
+			view.hide_hero = false
+			view.courier.event("land")
+			view.burst("slam_small")
+			view.show.reveal(), CONNECT_DEFERRED)
+
+func finish_showcase() -> void:
+	play(0)
+
+func _drop_showcase() -> void:
+	if view.show:
+		view.show.close()
+		view.show = null
+	for c in get_children():
+		if c is PanelBreak:
+			c.queue_free()
+
 func begin_story() -> void:
 	ui.page.turn()
 	sound("turn")
 	state = "intro"
 	music("menu")
-	ui.show_intro(play.bind(0))
+	ui.show_intro(play_showcase)
 
 func show_title() -> void:
 	get_tree().paused = false
@@ -120,9 +155,20 @@ func show_map() -> void:
 	music("menu")
 	ui.map()
 
+## Every drawing, played on its own.
+func show_room() -> void:
+	ui.page.turn()
+	sound("turn")
+	state = "room"
+	ui.room()
+
 func load_world(w: int) -> void:
 	world = w
-	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/w%d.json" % w)))
+	load_level("w%d" % w)
+
+func load_level(id: String) -> void:
+	_drop_showcase()
+	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s.json" % id)))
 	hp = 3
 	drops = 0
 	pages = 0
@@ -172,7 +218,7 @@ func respawn() -> void:
 		music("w%d" % world)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state != "play":
+	if state != "play" or (view.show and view.hide_hero and view.show.scene == "panel"):
 		return
 	if view.director.cinematic() and (event.is_action_pressed("jump") or event.is_action_pressed("left") or event.is_action_pressed("right")):
 		view.director.skip()
@@ -208,7 +254,14 @@ func _physics_process(_delta: float) -> void:
 				hp = 3
 			respawn()
 		return
-	var died := sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
+	var died := ""
+	if view.show and view.show.step():
+		sim.events.clear()      # a scripted moment is moving him
+	else:
+		var dead_before := sim.dead_mask
+		died = sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
+		if sim.dead_mask != dead_before:
+			view.squash_enemies(dead_before)
 	_dash = false
 	_flip = false
 	for e in sim.events:
@@ -229,6 +282,9 @@ func _physics_process(_delta: float) -> void:
 			hp -= 1
 			if hp <= 0:
 				died = "hurt"
+	if died != "" and view.show:
+		view.show.fell()
+		return
 	if died != "":
 		if died == "fall":
 			hp -= 1

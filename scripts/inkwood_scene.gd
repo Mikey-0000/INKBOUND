@@ -4,6 +4,7 @@ extends RefCounted
 ## small animals. Decoration only; nothing here has collision.
 
 var view
+var marks: Array = MARKS
 var trees: Array = []
 var plants: Array = []
 var birds: Array = []
@@ -29,10 +30,14 @@ func build(lv: Dictionary) -> void:
 	flies.clear()
 	leaves.clear()
 	mood = "calm"
+	marks = lv.get("marks", MARKS)
 	var x := 620.0
 	while x < float(lv.width):
 		var clear := true
-		for m in MARKS:
+		for span: Array in lv.get("clear", []):
+			if x > span[0] and x < span[1]:
+				clear = false
+		for m in marks:
 			if absf(x - m[1]) < 280.0:
 				clear = false
 		if clear:
@@ -45,7 +50,7 @@ func build(lv: Dictionary) -> void:
 		while px < s[0] + s[2] - 24.0:
 			if _open(lv, px, s[1]):
 				plants.append({"x": px, "y": float(s[1]) + 2.0, "kind": [0, 1, 2, 3, 5, 0, 1, 5, 4, 3][r.randi() % 10], "size": r.randf_range(0.5, 0.75), "bend": 0.0, "vel": 0.0})
-				if r.randf() < 0.09:
+				if r.randf() < 0.09 and not lv.has("nobirds"):
 					birds.append({"at": Vector2(px + 20.0, s[1]), "vel": Vector2.ZERO, "gone": false})
 				elif r.randf() < 0.1:
 					flies.append({"home": Vector2(px, s[1] - 60.0), "seed": r.randf() * 10.0})
@@ -119,7 +124,7 @@ func draw_back(calm: bool) -> void:
 	view.draw_set_transform(Vector2.ZERO)
 	view.layer("far", 0.12)
 	view.layer("mid", 0.34)
-	for m in MARKS:
+	for m in marks:
 		var sx := _par(m[1], 0.55)
 		if sx < -320.0 or sx > 1600.0:
 			continue

@@ -5,7 +5,12 @@ extends Node2D
 var game
 var cam := 0.0
 var director := CameraDirector.new()
-var hero := HeroAnim.new()
+var hero := HeroAnim.new()      ## chapters 2-5
+var courier := CourierAnim.new() ## The Inkwood's full animation library
+var show: Showcase               ## set while the prologue is playing
+var squashed: Array = []         ## [position, age] of stomped acorns
+var bounced := {}                ## bouncer index -> seconds since used
+var hide_hero := false
 var fx: Fx
 var wood: InkwoodScene
 var clock := 0.0
@@ -73,6 +78,10 @@ func build() -> void:
 	flash = 0.0
 	pop = 0.0
 	hero.reset()
+	courier.reset()
+	squashed.clear()
+	bounced.clear()
+	hide_hero = false
 	if game.sim.level.world == 0:
 		wood.build(game.sim.level)
 	snap_camera()
@@ -83,6 +92,7 @@ func snap_camera() -> void:
 	director.apply(self)
 	cam = director.x
 	hero.reset()
+	courier.reset()
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -97,8 +107,12 @@ func _process(delta: float) -> void:
 			director.update(delta, sim, game.state == "done", game.reduced)
 		director.apply(self)
 		cam = director.x
-		hero.update(delta, sim, game.state == "done", Input.get_axis("left", "right") if game.state == "play" else 0.0)
-		hero.step_cape(minf(delta, 0.033), sim, w)
+		var ax := Input.get_axis("left", "right") if game.state == "play" else 0.0
+		if w == 0:
+			courier.update(delta, sim, game.state == "done", ax)
+		else:
+			hero.update(delta, sim, game.state == "done", ax)
+			hero.step_cape(minf(delta, 0.033), sim, w)
 	flash = move_toward(flash, 0.0, delta * 3.0)
 	pop = move_toward(pop, 0.0, delta * 2.0)
 	fx.update(delta)
@@ -113,7 +127,12 @@ func _process(delta: float) -> void:
 		p.vel.y += p.grav * delta
 		p.life -= delta
 	parts = parts.filter(func(p): return p.life > 0.0)
-	if sim.dash > 0.0:
+	for s in squashed:
+		s[1] += delta
+	squashed = squashed.filter(func(s): return s[1] < 1.4)
+	for k in bounced.keys():
+		bounced[k] += delta
+	if sim.dash > 0.0 and w != 0:
 		trail.append([Vector2(sim.x, sim.y), "hero_" + hero.frame, sim.face, sim.g, 0.2])
 	for t in trail:
 		t[4] -= delta
@@ -139,6 +158,11 @@ func burst(kind: String) -> void:
 	var feet := Vector2(sim.x, sim.y + Sim.HH * g)
 	var calm: bool = game.reduced
 	hero.event(kind)
+	courier.event(kind)
+	if kind == "bounce":
+		for i in sim.level.bouncers.size():
+			if absf(sim.x - sim.level.bouncers[i][0]) < 70.0:
+				bounced[i] = 0.0
 	match kind:
 		"jump":
 			for side: float in [-1.0, 1.0]:
@@ -188,6 +212,13 @@ func burst(kind: String) -> void:
 	if w == 0:
 		wood.react(kind, mid)
 
+## Leave a flattened acorn where one was just stomped.
+func squash_enemies(before: int) -> void:
+	var sim: Sim = game.sim
+	for i in sim.level.enemies.size():
+		if sim.dead_mask & (1 << i) and not before & (1 << i) and sim.level.enemies[i].type != "flyer":
+			squashed.append([sim.enemy_pos(i, sim.t), 0.0])
+
 func die() -> void:
 	dead = true
 	var at := Vector2(game.sim.x, clampf(game.sim.y, 20, 690))
@@ -232,14 +263,15 @@ func _draw() -> void:
 		wood.draw_ground(o, game.reduced)
 	# goal, checkpoints
 	var door := Vector2(lv.door[0], lv.door[1])
-	if sim.bhp <= 0:
+	if sim.bhp <= 0 and not show:
 		_sprite(art("door"), door + o + Vector2(0, 4), Vector2(1.0 + pop * 0.3, 1.0 - pop * 0.5))
 	for i in lv.checkpoints.size():
 		_sprite(art("post%d" % (1 if i <= game.check_index else 0)), Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1]) + o + Vector2(0, 4), Vector2(0.8, 0.8))
 	for i in lv.solids.size():
 		var r: Array = lv.solids[i]
 		if vis.intersects(Rect2(r[0], r[1], r[2], r[3])):
-			draw_texture(art("s%d" % i), Vector2(r[0] - 16, r[1] - 16) + o)
+			var pad := 24 if w == 0 else 16
+			draw_texture(tex("%s/s%d" % [lv.get("artdir", "w%d" % w), i]), Vector2(r[0] - pad, r[1] - pad) + o)
 	for i in lv.hazards.size():
 		var r: Array = lv.hazards[i]
 		draw_texture(art("h%d" % i), Vector2(r[0] - 8, r[1] - 8) + o)
@@ -250,9 +282,15 @@ func _draw() -> void:
 			draw_arc(c, lv.movers[i].r, 0, TAU, 48, Color(0.05, 0.03, 0.05, 0.45), 5)
 			draw_circle(c, 14, Color("140d14"))
 		draw_texture(art("m%d" % i), r.position + o - Vector2(20, 8))
-	for b in lv.bouncers:
-		var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
-		_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
+	for i in lv.bouncers.size():
+		var b: Array = lv.bouncers[i]
+		if w == 0:
+			var since: float = bounced.get(i, 9.0)
+			var springing: bool = since < 0.55
+			Flipbook.draw_cast(self, "mushroom", "squash" if springing else "idle", since if springing else clock + i, Vector2(b[0], b[1] + 4) + o, 0.92)
+		else:
+			var near: bool = absf(sim.x - b[0]) < 60 and sim.vy < -700
+			_sprite(art("bounce%d" % (1 if near else 0)), Vector2(b[0], b[1] + 4) + o)
 	for i in lv.inks.size():
 		if not game.taken.has("i%d" % i):
 			var p := Vector2(lv.inks[i][0], lv.inks[i][1] + sin(clock * 3.0 + i) * 4.0) + o
@@ -268,11 +306,18 @@ func _draw() -> void:
 		var p := sim.enemy_pos(i, sim.t)
 		var f := sim.enemy_facing(i, sim.t)
 		var frame := int(clock * 9.0 + i) % 4
-		if e.type == "flyer":
+		if w == 0 and e.type != "flyer":
+			Flipbook.draw_cast(self, "acorn", "walk", clock + i * 0.37, p + o + Vector2(0, 2), 0.68, f)
+		elif e.type == "flyer":
 			_sprite(art("flyer_%d" % frame), p + o, Vector2(f, 1) * FLYER_SCALE[w], Vector2(0.5, 0.5))
 		else:
 			var bob := 1.0 if w == 1 else 1.0 + sin(clock * 9.0 + i) * 0.04
 			_sprite(art("walker_%d" % frame), p + o + Vector2(0, 3), Vector2(f, bob) * WALKER_SCALE[w], WALKER_PIVOT[w])
+	if w == 0:
+		for s in squashed:
+			Flipbook.draw_cast(self, "acorn", "squash", s[1], s[0] + o + Vector2(0, 2), 0.68, 1.0, Color(1, 1, 1, clampf((1.4 - s[1]) * 3.0, 0.0, 1.0)))
+	if show:
+		show.draw_back(o)
 	var scale_h: float = HERO_SCALE[w]
 	var pivot: Vector2 = HERO_PIVOT[w]
 	if lv.has("boss"):
@@ -284,9 +329,15 @@ func _draw() -> void:
 			draw_line(top, top + Vector2(0, 40), Color(PAPER[w], 0.8), 3.0)
 	for t in trail:
 		_sprite(art(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(t[2], t[3]) * scale_h, pivot, Color(GHOST[w], t[4] * 1.6))
-	if game.state in ["play", "done"] and not dead and (sim.invuln <= 0.0 or int(clock * 14.0) % 3 != 0):
+	var visible_now: bool = game.state in ["play", "done"] and not dead and not hide_hero and (sim.invuln <= 0.0 or int(clock * 14.0) % 3 != 0)
+	if w == 0:
+		if visible_now:
+			Flipbook.draw_courier(self, courier.anim, courier.frame(), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, 0.43, sim.face, sim.g)
+	elif visible_now:
 		hero.draw_cape(self, o, w)
 		_sprite(art("hero_" + hero.frame), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, Vector2(sim.face, sim.g) * scale_h, pivot)
+	if show:
+		show.draw_front(o)
 	for p in parts:
 		_draw_particle(w, p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col, p.vel)
 	fx.draw(o, w)

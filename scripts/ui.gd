@@ -186,13 +186,14 @@ func title() -> void:
 		_button("BEGIN THE STORY", Vector2(450, 366), game.begin_story),
 		_button("CHAPTERS", Vector2(450, 448), game.show_map),
 		_button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 530), func(): pass, Vector2(380, 56), "button", 24),
+		_button("ANIMATION ROOM", Vector2(450, 602), game.show_room, Vector2(380, 56), "button", 24),
 	]
 	var m: Button = buttons[2]
 	m.pressed.connect(func(): game.toggle_reduced(); m.text = "REDUCED MOTION: " + ("ON" if game.reduced else "OFF"))
 	if not game.reduced:
 		sub.modulate.a = 0.0
 		sub.create_tween().tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(1.3)
-		for i in 3:
+		for i in 4:
 			var button: Button = buttons[i]
 			var at := button.position
 			button.position = at + Vector2(0, 420)
@@ -205,6 +206,12 @@ func show_intro(after: Callable) -> void:
 	intro.game = game
 	root.add_child(intro)
 	intro.finished.connect(func(): intro = null; after.call(), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+func room() -> void:
+	_clear()
+	var r := AnimRoom.new()
+	r.game = game
+	root.add_child(r)
 
 ## A shelf of five illustrated books; the page behind takes on the chosen one.
 func map() -> void:
@@ -354,8 +361,16 @@ func pause() -> void:
 	_card(Rect2(350, 90, 580, 540))
 	_label("BOOKMARKED", 80, Vector2(350, 130), 580, TITLE)
 	_button("KEEP READING", Vector2(450, 260), game.set_pause.bind(false)).grab_focus()
-	_button("BACK TO LAST POSTBOX", Vector2(450, 340), func(): game.set_pause(false); game.respawn())
-	_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
+	_button("BACK TO LAST POSTBOX", Vector2(450, 340), func():
+		game.set_pause(false)
+		if game.view.show:
+			game.view.show.fell()
+		else:
+			game.respawn())
+	if game.view.show:
+		_button("SKIP PROLOGUE", Vector2(450, 420), game.finish_showcase)
+	else:
+		_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
 	_button("CHAPTER SELECT", Vector2(450, 500), game.show_map)
 
 func complete() -> void:
@@ -365,7 +380,15 @@ func complete() -> void:
 	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
 	var secs := int(game.play_time)
 	_label("Time %d:%02d     Ink drops %d/%d\nColour pages %d/3" % [secs / 60, secs % 60, game.drops, game.sim.level.inks.size(), game.pages], 34, Vector2(330, 230), 620).size.y = 110
-	var h := _art("w%d/hero_victory3" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
+	if game.world == 0:
+		var frames := Flipbook.courier()
+		var pic := TextureRect.new()
+		pic.texture = frames.get_frame_texture("celebrate", frames.get_frame_count("celebrate") - 1)
+		pic.position = Vector2(640, 498) - Flipbook.courier_anchor()
+		root.add_child(pic)
+	var h: TextureRect = null
+	if game.world != 0:
+		h = _art("w%d/hero_victory3" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
 	if game.world == 1:
 		h.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if last:
