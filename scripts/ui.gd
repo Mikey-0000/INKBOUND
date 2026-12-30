@@ -1,0 +1,198 @@
+class_name Ui
+extends CanvasLayer
+## Torn-paper menus and the in-level HUD.
+
+const TITLE := preload("res://fonts/Bangers-Regular.ttf")
+const HAND := preload("res://fonts/PatrickHand-Regular.ttf")
+const INK := Color("140d14")
+
+var game
+var root: Control
+var overlay: ColorRect
+var hud_draw: Control
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	overlay = ColorRect.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 d = UV - 0.5;
+	float vig = smoothstep(0.32, 0.82, length(d * vec2(1.0, 0.9)));
+	float n = fract(sin(dot(floor(UV * vec2(640.0, 360.0)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+	COLOR = vec4(vec3(0.02, 0.0, 0.04), vig * 0.72 + n * 0.035);
+}"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	overlay.material = mat
+	add_child(overlay)
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+func _clear() -> void:
+	for c in root.get_children():
+		root.remove_child(c)
+		c.queue_free()
+	hud_draw = null
+
+func _box(tex: String, margin := 26) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = load("res://art/%s.png" % tex)
+	s.set_texture_margin_all(margin)
+	return s
+
+func _label(text: String, size: int, pos: Vector2, width: float, font: Font = HAND, col := INK, outline := 0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.size = Vector2(width, size * 1.4)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if outline:
+		l.add_theme_color_override("font_outline_color", INK)
+		l.add_theme_constant_override("outline_size", outline)
+	root.add_child(l)
+	return l
+
+func _button(text: String, pos: Vector2, action: Callable, size := Vector2(380, 66), tex := "button", font_size := 32) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = pos
+	b.size = size
+	b.pivot_offset = size / 2
+	b.add_theme_font_override("font", TITLE)
+	b.add_theme_font_size_override("font_size", font_size)
+	for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, INK)
+	var on := "button_on" if tex == "button" else tex
+	b.add_theme_stylebox_override("normal", _box(tex))
+	for k in ["hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, _box(on))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var lift := func(up: bool):
+		b.create_tween().tween_property(b, "scale", Vector2.ONE * (1.08 if up else 1.0), 0.1)
+		b.add_theme_stylebox_override("normal", _box(on if up else tex))
+	b.focus_entered.connect(lift.bind(true))
+	b.focus_exited.connect(lift.bind(false))
+	b.mouse_entered.connect(b.grab_focus)
+	b.pressed.connect(func(): game.sound("post"); action.call())
+	root.add_child(b)
+	return b
+
+func _card(rect: Rect2, tex := "card") -> void:
+	var p := Panel.new()
+	p.position = rect.position
+	p.size = rect.size
+	p.add_theme_stylebox_override("panel", _box(tex))
+	root.add_child(p)
+
+func _art(tex: String, pos: Vector2, scale := 1.0) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load("res://art/%s.png" % tex)
+	t.position = pos
+	t.scale = Vector2.ONE * scale
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(t)
+	return t
+
+func title() -> void:
+	_clear()
+	var l := _label("INKBOUND", 170, Vector2(0, 90), 1280, TITLE, Color("fff1d6"), 34)
+	l.add_theme_color_override("font_shadow_color", Color("ef4a32"))
+	l.add_theme_constant_override("shadow_offset_x", 9)
+	l.add_theme_constant_override("shadow_offset_y", 11)
+	_label("Somebody is erasing the world. Deliver the colour.", 36, Vector2(0, 300), 1280, HAND, Color("fff1d6"), 10)
+	var hero := _art("hero_run2", Vector2(150, 360), 1.6)
+	hero.create_tween().set_loops().tween_property(hero, "position:y", 340.0, 0.5).set_trans(Tween.TRANS_SINE)
+	_art("walker0_0", Vector2(980, 500), 1.2)
+	_button("START READING", Vector2(450, 420), game.show_map).grab_focus()
+	var m := _button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 510), func(): pass)
+	m.pressed.connect(func(): game.toggle_reduced(); m.text = "REDUCED MOTION: " + ("ON" if game.reduced else "OFF"))
+
+func map() -> void:
+	_clear()
+	_label("PICK A CHAPTER", 84, Vector2(0, 40), 1280, TITLE, Color("fff1d6"), 22)
+	var spots := [Vector2(60, 200), Vector2(305, 340), Vector2(530, 190), Vector2(755, 350), Vector2(990, 210)]
+	var first: Button
+	for i in 5:
+		var at: Vector2 = spots[i]
+		var b := _button("", at, game.play.bind(i), Vector2(230, 220), "ticket%d" % i)
+		b.rotation = [-0.05, 0.04, -0.02, 0.05, -0.04][i]
+		if not first:
+			first = b
+		var icon := _art("walker%d_0" % i, Vector2(45, 18), 1.0)
+		var parts := [icon]
+		parts.append(_label("%d" % (i + 1), 52, Vector2(8, 0), 50, TITLE, Color("fff1d6"), 12))
+		parts.append(_label(BLURBS(i), 22, Vector2(0, 142), 230))
+		parts.append(_label("pages %d/3%s" % [game.best_pages[i], "   CLEARED" if game.cleared[i] else ""], 22, Vector2(0, 172), 230))
+		for p in parts:
+			root.remove_child(p)
+			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(p)
+		var n := _label(game.NAMES[i], 30, at + Vector2(-20, 232), 270, TITLE, Color("fff1d6"), 10)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD
+		n.size = Vector2(270, 80)
+	_button("BACK", Vector2(450, 610), game.show_title)
+	first.grab_focus()
+
+func BLURBS(i: int) -> String:
+	return game.BLURB[i]
+
+func hud() -> void:
+	_clear()
+	hud_draw = Control.new()
+	hud_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_draw.draw.connect(_draw_hud)
+	root.add_child(hud_draw)
+	var banner := _label(game.NAMES[game.world], 70, Vector2(0, 230), 1280, TITLE, Color("fff1d6"), 20)
+	var sub := _label(game.sim.level.subtitle, 32, Vector2(0, 320), 1280, HAND, Color("fff1d6"), 10)
+	for l in [banner, sub]:
+		if game.play_time > 1.0:
+			l.visible = false
+		var t: Tween = l.create_tween()
+		t.tween_interval(1.8)
+		t.tween_property(l, "modulate:a", 0.0, 0.6)
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(hud_draw):
+		hud_draw.queue_redraw()
+
+func _draw_hud() -> void:
+	for i in 3:
+		var t: Texture2D = game.view.tex("heart%d" % (1 if i < game.hp else 0))
+		hud_draw.draw_texture(t, Vector2(26 + i * 58, 20 + (sin(game.view.clock * 5.0) * 2.0 if game.hp == 1 else 0.0)))
+	hud_draw.draw_texture_rect(game.view.tex("drop0"), Rect2(1070, 22, 52, 52), false)
+	hud_draw.draw_string_outline(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 12, INK)
+	hud_draw.draw_string(TITLE, Vector2(1126, 66), str(game.drops), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color("fff1d6"))
+	for i in 3:
+		var t: Texture2D = game.view.tex("page")
+		hud_draw.draw_texture_rect(t, Rect2(560 + i * 56, 14, 52, 57), false, Color.WHITE if i < game.pages else Color(0, 0, 0, 0.4))
+
+func pause() -> void:
+	_clear()
+	_card(Rect2(350, 90, 580, 540))
+	_label("BOOKMARKED", 80, Vector2(350, 130), 580, TITLE)
+	_button("KEEP READING", Vector2(450, 260), game.set_pause.bind(false)).grab_focus()
+	_button("BACK TO LAST POSTBOX", Vector2(450, 340), func(): game.set_pause(false); game.respawn())
+	_button("RESTART CHAPTER", Vector2(450, 420), game.play.bind(game.world))
+	_button("CHAPTER SELECT", Vector2(450, 500), game.show_map)
+
+func complete() -> void:
+	_clear()
+	var last: bool = game.world == 4
+	_card(Rect2(330, 80, 620, 560))
+	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
+	var secs := int(game.play_time)
+	_label("Time %d:%02d     Ink drops %d/%d\nColour pages %d/3" % [secs / 60, secs % 60, game.drops, game.sim.level.inks.size(), game.pages], 34, Vector2(330, 230), 620).size.y = 110
+	_art("hero_jump0", Vector2(540, 320), 1.0)
+	if last:
+		_button("CHAPTER SELECT", Vector2(450, 540), game.show_map).grab_focus()
+	else:
+		_button("NEXT CHAPTER", Vector2(450, 500), game.play.bind(game.world + 1)).grab_focus()
+		_button("CHAPTER SELECT", Vector2(450, 572), game.show_map, Vector2(380, 56), "button", 26)

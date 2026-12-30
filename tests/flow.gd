@@ -1,0 +1,52 @@
+extends SceneTree
+## Game-flow checks: menus, damage, respawn, pickups, pause, completion, saving.
+var fails := 0
+
+func _init() -> void:
+	_run.call_deferred()
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func _run() -> void:
+	DirAccess.remove_absolute("user://inkbound.cfg")
+	var g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	await frames(5)
+	check(g.state == "title", "opens on title")
+	g.show_map()
+	await frames(3)
+	check(g.state == "map", "chapter map opens")
+	for w in 5:
+		g.play(w)
+		await frames(20)
+		check(g.state == "play" and g.world == w and g.hp == 3, "chapter %d starts" % (w + 1))
+		var lv: Dictionary = g.sim.level
+		var p: Array = lv.pages[0]
+		g.sim.x = p[0]
+		g.sim.y = p[1]
+		g.sim.vy = 0.0
+		await frames(2)
+		check(g.pages == 1, "chapter %d page pickup" % (w + 1))
+		g.sim.y = 900.0
+		await frames(60)
+		check(g.hp == 2 and g.sim.y < 700.0, "chapter %d fall costs a bottle and respawns" % (w + 1))
+		g.set_pause(true)
+		var t: float = g.sim.t
+		await frames(10)
+		check(g.sim.t == t, "chapter %d pause stops the world" % (w + 1))
+		g.set_pause(false)
+		g.sim.spawn(Vector2(lv.door[0], lv.door[1]))
+		await frames(3)
+		check(g.state == "done" and g.cleared[w], "chapter %d door completes" % (w + 1))
+	var cfg := ConfigFile.new()
+	check(cfg.load("user://inkbound.cfg") == OK and cfg.get_value("p", "cleared") == [true, true, true, true, true], "progress saved")
+	DirAccess.remove_absolute("user://inkbound.cfg")
+	print("FAILURES: %d" % fails)
+	quit(1 if fails else 0)

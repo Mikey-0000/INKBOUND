@@ -1,73 +1,61 @@
 extends Node2D
-## Owns the page: rooms, checkpoints, panel transitions, puzzle and ending.
+## Menus, saving, level flow and audio. LevelView draws the world.
 
-const GAP := 1400.0
-const SPAWNS := [Vector2(120, 600), Vector2(120, 600), Vector2(100, 600)]
-const EXIT_X := 1245.0
-const INKPOT := Vector2(230, 570)
-const FRAGMENT := Vector2(1150, 540)
+const SAVE := "user://inkbound.cfg"
+const NAMES := ["The Inkwood", "Under the Floorboards", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
+const BLURB := ["Stomp and ride", "Paper glider", "Wall jump + dash", "Flip gravity", "The great escape"]
 
-var rooms: Array[Room] = []
-var player: Player
-var balloon: Balloon
-var hud: Hud
-var camera: Camera2D
-var current := 0
-var falls := 0
-var clock := 0.0
-var playing := false
-var finished := false
-var reduced_motion := false
-var _props: Node2D
-var _ending: Tween
+var sim := Sim.new()
+var view: LevelView
+var ui: Ui
+var state := "title"
+var world := 0
+var hp := 3
+var drops := 0
+var taken := {}
+var pages := 0
+var check := Vector2.ZERO
+var check_index := -1
+var play_time := 0.0
+var reduced := false
+var best_pages := [0, 0, 0, 0, 0]
+var cleared := [false, false, false, false, false]
+var _music: AudioStreamPlayer
+var _sfx: Array[AudioStreamPlayer] = []
+var _next_sfx := 0
+var _dash := false
+var _flip := false
+var _respawn_wait := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
-	var data := [
-		["PAGE 1. The courier wakes on a page with no colour.", [Rect2(0, 600, 470, 130), Rect2(640, 600, 640, 130), Rect2(760, 490, 170, 34)]],
-		["PAGE 2. Out here, words are solid. And they obey.", [Rect2(0, 600, 280, 130), Rect2(970, 320, 310, 410)]],
-		["PAGE 3. The last drop of colour is over there.", [Rect2(0, 600, 440, 130), Rect2(830, 600, 450, 130)]],
-	]
-	for i in data.size():
-		var room := Room.new()
-		room.index = i
-		room.caption = data[i][0]
-		room.solids = data[i][1]
-		room.position.x = i * GAP
-		room.process_mode = Node.PROCESS_MODE_PAUSABLE
-		add_child(room)
-		rooms.append(room)
-	balloon = Balloon.new()
-	balloon.home = Vector2(380, 601)
-	balloon.drift_range = Vector2(380, 860)
-	balloon.rise_range = Vector2(330, 601)
-	balloon.process_mode = Node.PROCESS_MODE_PAUSABLE
-	rooms[1].add_child(balloon)
-	_props = Node2D.new()
-	_props.draw.connect(_draw_props)
-	add_child(_props)
-	player = preload("res://scenes/player.tscn").instantiate()
-	player.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(player)
-	camera = Camera2D.new()
-	add_child(camera)
-	hud = Hud.new()
-	add_child(hud)
-	hud.started.connect(_start)
-	hud.resume_requested.connect(_set_pause.bind(false))
-	hud.restart_room_requested.connect(func(): _set_pause(false); _respawn())
-	hud.restart_all_requested.connect(restart_all)
-	hud.motion_toggled.connect(toggle_motion)
-	restart_all()
-	hud.show_title(reduced_motion)
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE) == OK:
+		best_pages = cfg.get_value("p", "pages", best_pages)
+		cleared = cfg.get_value("p", "cleared", cleared)
+		reduced = cfg.get_value("p", "reduced", false)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -8
+	add_child(_music)
+	for i in 6:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_sfx.append(p)
+	view = LevelView.new()
+	view.process_mode = Node.PROCESS_MODE_PAUSABLE
+	view.game = self
+	add_child(view)
+	ui = Ui.new()
+	ui.game = self
+	add_child(ui)
+	show_title()
 
 func _setup_input() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "dash": [KEY_SHIFT, KEY_K], "interact": [KEY_E], "pause": [KEY_ESCAPE, KEY_P], "restart": [KEY_R]}
-	var pads := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "jump": JOY_BUTTON_A, "dash": JOY_BUTTON_X, "interact": JOY_BUTTON_Y, "pause": JOY_BUTTON_START, "restart": JOY_BUTTON_BACK}
+	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "dash": [KEY_SHIFT, KEY_K], "flip": [KEY_E, KEY_J], "pause": [KEY_ESCAPE, KEY_P]}
+	var pads := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "jump": JOY_BUTTON_A, "dash": JOY_BUTTON_X, "flip": JOY_BUTTON_Y, "pause": JOY_BUTTON_START}
 	for action: String in keys:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action, 0.3)
+		InputMap.add_action(action, 0.3)
 		for k in keys[action]:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
@@ -83,131 +71,144 @@ func _setup_input() -> void:
 		m.device = -1
 		InputMap.action_add_event(side[0], m)
 
-func restart_all() -> void:
-	if _ending:
-		_ending.kill()
+func save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("p", "pages", best_pages)
+	cfg.set_value("p", "cleared", cleared)
+	cfg.set_value("p", "reduced", reduced)
+	cfg.save(SAVE)
+
+func music(track: String) -> void:
+	var s: AudioStreamOggVorbis = load("res://audio/%s.ogg" % track)
+	s.loop = true
+	if _music.stream != s:
+		_music.stream = s
+		_music.play()
+
+func sound(sfx: String) -> void:
+	var p := _sfx[_next_sfx]
+	_next_sfx = (_next_sfx + 1) % _sfx.size()
+	p.stream = load("res://audio/%s.ogg" % sfx)
+	p.play()
+
+func show_title() -> void:
 	get_tree().paused = false
-	current = 0
-	falls = 0
-	clock = 0.0
-	finished = false
-	player.has_dash = false
-	player.frozen = not playing
-	player.facing = 1.0
-	for r in rooms:
-		r.colour = 0.0
-		r.queue_redraw()
-	hud.close()
-	camera.position = Room.SIZE / 2
-	hud.hint.visible = false
-	_respawn(false)
+	state = "title"
+	load_world(0)
+	music("menu")
+	ui.title()
 
-func _start() -> void:
-	playing = true
-	player.frozen = false
-	hud.close()
+func show_map() -> void:
+	get_tree().paused = false
+	state = "map"
+	music("menu")
+	ui.map()
 
-func toggle_motion() -> void:
-	reduced_motion = not reduced_motion
-	player.reduced_motion = reduced_motion
-	hud.set_motion_label(reduced_motion)
+func load_world(w: int) -> void:
+	world = w
+	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/w%d.json" % w)))
+	hp = 3
+	drops = 0
+	pages = 0
+	taken = {}
+	play_time = 0.0
+	check = Vector2(sim.level.spawn[0], sim.level.spawn[1])
+	check_index = -1
+	_respawn_wait = 0.0
+	view.build()
 
-func _set_pause(on: bool) -> void:
+func play(w: int) -> void:
+	get_tree().paused = false
+	load_world(w)
+	state = "play"
+	music("w%d" % w)
+	ui.hud()
+
+func toggle_reduced() -> void:
+	reduced = not reduced
+	save()
+
+func set_pause(on: bool) -> void:
 	get_tree().paused = on
 	if on:
-		hud.show_pause(reduced_motion)
+		ui.pause()
 	else:
-		hud.close()
+		ui.hud()
 
-func _respawn(count := false) -> void:
-	if count:
-		falls += 1
-	player.reset(Vector2(current * GAP, 0) + SPAWNS[current])
-	balloon.reset()
-
-func _enter(i: int) -> void:
-	current = i
-	_respawn()
-	var target := Vector2(i * GAP, 0) + Room.SIZE / 2
-	if reduced_motion:
-		camera.position = target
-	else:
-		create_tween().tween_property(camera, "position", target, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-
-## Position of the player inside the current panel.
-func local_pos() -> Vector2:
-	return player.position - rooms[current].position
-
-func on_balloon() -> bool:
-	return current == 1 and player.is_on_floor() and _riding()
-
-func _riding() -> bool:
-	var d := local_pos() - balloon.position
-	return absf(d.x) < Balloon.HALF + 15 and absf(d.y) < 12
+func respawn() -> void:
+	sim.spawn(check)
+	view.snap_camera()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not playing or finished:
+	if state != "play":
 		return
 	if event.is_action_pressed("pause"):
-		_set_pause(not get_tree().paused)
-	elif not get_tree().paused:
-		if event.is_action_pressed("restart"):
-			_respawn()
-		elif event.is_action_pressed("interact") and on_balloon():
-			balloon.say_next()
+		set_pause(not get_tree().paused)
+	elif event.is_action_pressed("dash"):
+		_dash = true
+	elif event.is_action_pressed("flip"):
+		_flip = true
 
-func _physics_process(delta: float) -> void:
-	if not playing or finished or get_tree().paused:
+func _physics_process(_delta: float) -> void:
+	if get_tree().paused or state != "play":
+		_dash = false
+		_flip = false
 		return
-	clock += delta
-	var p := local_pos()
-	if p.y > 800:
-		_respawn(true)
-	elif p.x > EXIT_X and current < rooms.size() - 1:
-		_enter(current + 1)
-	elif p.x > Room.SIZE.x - 30:
-		player.position.x = rooms[current].position.x + Room.SIZE.x - 30
-	if current == 2 and not player.has_dash and p.distance_to(INKPOT) < 55:
-		player.has_dash = true
-	if current == 2 and player.has_dash and (p + Vector2(0, -28)).distance_to(FRAGMENT) < 55:
-		_finish()
-	_update_hint()
-	_props.queue_redraw()
+	play_time += Sim.DT
+	if _respawn_wait > 0.0:
+		_respawn_wait -= Sim.DT
+		if _respawn_wait <= 0.0:
+			if hp <= 0:
+				hp = 3
+			respawn()
+		return
+	var died := sim.step(Input.get_axis("left", "right"), Input.is_action_pressed("jump"), _dash, _flip)
+	_dash = false
+	_flip = false
+	for e in sim.events:
+		sound(e)
+		view.burst(e)
+		if e == "hurt":
+			hp -= 1
+			if hp <= 0:
+				died = "hurt"
+	if died != "":
+		if died == "fall":
+			hp -= 1
+			sound("hurt")
+		_respawn_wait = 0.55
+		view.die()
+		return
+	_collect()
 
-func _update_hint() -> void:
-	var t := ""
-	match current:
-		0: t = "Run with A / D. Jump with Space. Hold it to go higher."
-		1:
-			t = "Press E to change the word." if on_balloon() else "Hop on the balloon."
-		2: t = "INK DASH: Jump, then Shift in mid air." if player.has_dash else "Take the ink pot."
-	hud.hint.text = t
-	hud.hint.visible = true
-
-func _finish() -> void:
-	finished = true
-	player.frozen = true
-	hud.hint.visible = false
-	_props.queue_redraw()
-	_ending = create_tween()
-	var fade := func(v: float):
-		for r in rooms:
-			r.colour = v
-			r.queue_redraw()
-	_ending.tween_method(fade, 0.0, 1.0, 0.4 if reduced_motion else 2.2)
-	_ending.tween_interval(1.2)
-	_ending.tween_callback(func(): if finished: hud.show_end(clock, falls))
-
-func _draw_props() -> void:
-	var o := Vector2(2 * GAP, 0)
-	if not player.has_dash:
-		var c := o + INKPOT
-		Ink.box(_props, Rect2(c.x - 18, c.y - 4, 36, 34), Ink.BLACK)
-		Ink.box(_props, Rect2(c.x - 9, c.y - 16, 18, 12), Ink.PAPER)
-		_props.draw_circle(c + Vector2(0, 12), 7, Ink.RED)
-	if not finished:
-		var c := o + FRAGMENT + Vector2(0, 0 if reduced_motion else sin(clock * 3.0) * 6.0)
-		var star := PackedVector2Array()
-		for i in 10:
-			star.append(c + Vector2.from_angle(TAU * i / 10.0 - PI / 2) * (30.0 if i % 2 == 0 else 13.0))
-		Ink.blob(_props, star, Ink.RED)
+func _collect() -> void:
+	var me := Vector2(sim.x, sim.y)
+	var lv := sim.level
+	for i in lv.inks.size():
+		if not taken.has("i%d" % i) and me.distance_to(Vector2(lv.inks[i][0], lv.inks[i][1])) < 38:
+			taken["i%d" % i] = true
+			drops += 1
+			sound("drop")
+			view.sparkle(Vector2(lv.inks[i][0], lv.inks[i][1]), Color("ffd23a"))
+	for i in lv.pages.size():
+		if not taken.has("p%d" % i) and me.distance_to(Vector2(lv.pages[i][0], lv.pages[i][1])) < 48:
+			taken["p%d" % i] = true
+			pages += 1
+			hp = mini(3, hp + 1)
+			sound("page")
+			view.sparkle(Vector2(lv.pages[i][0], lv.pages[i][1]), Color("ff6a4a"))
+	for i in lv.checkpoints.size():
+		var c := Vector2(lv.checkpoints[i][0], lv.checkpoints[i][1])
+		if i > check_index and absf(sim.x - c.x) < 40 and absf(sim.y + Sim.HH - c.y) < 90:
+			check_index = i
+			check = c
+			sound("post")
+			view.sparkle(c + Vector2(0, -60), Color("fff1a0"))
+	var door := Vector2(lv.door[0], lv.door[1] - 50)
+	if me.distance_to(door) < 55:
+		state = "done"
+		sound("win")
+		cleared[world] = true
+		best_pages[world] = maxi(best_pages[world], pages)
+		save()
+		ui.complete()
