@@ -4,13 +4,14 @@ extends Node2D
 
 var game
 var cam := 0.0
+var director := CameraDirector.new()
+var hero := HeroAnim.new()
+var fx: Fx
+var wood: InkwoodScene
 var clock := 0.0
 var parts: Array = []
 var motes: Array = []
-var squash := 0.0
-var shake := 0.0
 var flash := 0.0
-var punch := 0.0
 var pop := 0.0          ## door arriving after a boss falls
 var _step := 0.0
 var _poof := Vector2.ZERO
@@ -20,7 +21,7 @@ var _tex := {}
 var _add: Node2D
 
 ## One entry per world: rubber hose, gothic pixels, woodblock, crayon, cut paper.
-const HERO_SCALE := [0.38, 1.0, 0.38, 0.38, 0.38]
+const HERO_SCALE := [0.43, 1.0, 0.43, 0.43, 0.43]
 const HERO_PIVOT := [Vector2(0.548, 0.917), Vector2(0.5, 0.914), Vector2(0.548, 0.917), Vector2(0.548, 0.917), Vector2(0.548, 0.917)]
 const WALKER_SCALE := [0.42, 0.6667, 0.42, 0.42, 0.38]
 const WALKER_PIVOT := [Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.95), Vector2(0.5, 0.975)]
@@ -45,6 +46,8 @@ func art(n: String) -> Texture2D:
 	return tex("w%d/%s" % [game.sim.level.world, n])
 
 func _ready() -> void:
+	fx = Fx.new(self)
+	wood = InkwoodScene.new(self)
 	_add = Node2D.new()
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -65,52 +68,57 @@ func _ready() -> void:
 func build() -> void:
 	parts.clear()
 	trail.clear()
+	fx.clear()
 	dead = false
 	flash = 0.0
-	punch = 0.0
 	pop = 0.0
+	hero.reset()
+	if game.sim.level.world == 0:
+		wood.build(game.sim.level)
 	snap_camera()
 
 func snap_camera() -> void:
 	dead = false
-	cam = _cam_target()
-
-func _cam_target() -> float:
-	var sim: Sim = game.sim
-	var lv := sim.level
-	if lv.has("boss") and sim.x > lv.boss.arena + 60.0 and (sim.bmode != "wait" or sim.bhp <= 0):
-		return lv.boss.arena
-	return clampf(sim.x - 520.0 + sim.face * 70.0, 0.0, float(sim.level.width) - 1280.0)
+	director.snap(game.sim)
+	director.apply(self)
+	cam = director.x
+	hero.reset()
 
 func _process(delta: float) -> void:
 	clock += delta
 	var sim: Sim = game.sim
+	var w: int = sim.level.world
 	if game.state == "title" or game.state == "map":
 		cam = fposmod(clock * 30.0, float(sim.level.width) - 1280.0)
-	elif not dead:
-		cam = lerpf(cam, _cam_target(), 1.0 - exp(-7.0 * delta))
-	squash = move_toward(squash, 0.0, delta * 2.6)
-	shake = move_toward(shake, 0.0, delta * 30.0)
+		scale = Vector2.ONE
+		position = Vector2.ZERO
+	else:
+		if not dead:
+			director.update(delta, sim, game.state == "done", game.reduced)
+		director.apply(self)
+		cam = director.x
+		hero.update(delta, sim, game.state == "done", Input.get_axis("left", "right") if game.state == "play" else 0.0)
+		hero.step_cape(minf(delta, 0.033), sim, w)
 	flash = move_toward(flash, 0.0, delta * 3.0)
-	punch = move_toward(punch, 0.0, delta * 0.35)
 	pop = move_toward(pop, 0.0, delta * 2.0)
-	scale = Vector2.ONE * (1.0 + punch)
-	position = -Vector2(640, 360) * punch
+	fx.update(delta)
+	if w == 0:
+		wood.update(delta, sim, game.reduced)
 	_step -= delta
 	if game.state == "play" and not dead and sim.grounded and absf(sim.vx) > 200.0 and _step <= 0.0:
-		_step = 0.16
-		_puff(Vector2(sim.x - sim.face * 14.0, sim.y + Sim.HH * sim.g), PAPER[sim.level.world], 2, 70, -40, 7)
+		_step = 0.17
+		fx.add("puff", Vector2(sim.x - sim.face * 20.0, sim.y + Sim.HH * sim.g - 8.0 * sim.g), 0.32, PAPER[w], Vector2(-sim.face * 60.0, -20.0 * sim.g))
 	for p in parts:
 		p.pos += p.vel * delta
 		p.vel.y += p.grav * delta
 		p.life -= delta
 	parts = parts.filter(func(p): return p.life > 0.0)
-	if sim.dash > 0.0 or sim.gliding:
-		trail.append([Vector2(sim.x, sim.y), _hero_frame(), sim.face, sim.g, 0.22])
+	if sim.dash > 0.0:
+		trail.append([Vector2(sim.x, sim.y), "hero_" + hero.frame, sim.face, sim.g, 0.2])
 	for t in trail:
 		t[4] -= delta
 	trail = trail.filter(func(t): return t[4] > 0.0)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if sim.level.world == 1 else CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if w == 1 else CanvasItem.TEXTURE_FILTER_LINEAR
 	queue_redraw()
 	_add.queue_redraw()
 
@@ -120,52 +128,75 @@ func _puff(at: Vector2, col: Color, n: int, speed: float, grav := 500.0, size :=
 		parts.append({"pos": at, "vel": v, "life": randf_range(0.25, 0.6), "col": col, "size": randf_range(size * 0.5, size), "grav": grav})
 
 func sparkle(at: Vector2, col: Color) -> void:
-	_puff(at, col, 16, 260, 250, 7)
+	fx.add("twinkle", at, 0.9, col.lightened(0.35))
+	_puff(at, col, 7, 240, 250, 6)
 
 func burst(kind: String) -> void:
 	var sim: Sim = game.sim
-	var feet := Vector2(sim.x, sim.y + Sim.HH * sim.g)
+	var w: int = sim.level.world
+	var g := sim.g
+	var mid := Vector2(sim.x, sim.y)
+	var feet := Vector2(sim.x, sim.y + Sim.HH * g)
+	var calm: bool = game.reduced
+	hero.event(kind)
 	match kind:
 		"jump":
-			squash = -0.22
-			_puff(feet, PAPER[game.sim.level.world], 7, 120, 0, 9)
+			for side: float in [-1.0, 1.0]:
+				fx.add("puff", feet + Vector2(side * 14, -8 * g), 0.42, PAPER[w], Vector2(side * 130, 0), 0.0, side)
 		"land":
-			squash = 0.3
-			_puff(feet, PAPER[game.sim.level.world], 9, 150, 0, 10)
+			for side: float in [-1.0, 1.0]:
+				fx.add("puff", feet + Vector2(side * 20, -10 * g), 0.55, PAPER[w], Vector2(side * 210, -10), 0.0, side)
 		"stomp":
-			_puff(feet, DUST[game.sim.level.world], 22, 330, 700, 11)
-			shake = 0.0 if game.reduced else 7.0
+			fx.add("impact", feet, 0.85, Color("fff1a0"))
+			fx.add("splash", feet, 0.8, DUST[w])
+			fx.say(["BOP!", "SQUISH!", "PLOP!"][randi() % 3], feet + Vector2(0, -44), 40, ACCENT[w])
+			director.shake = 0.0 if calm else 5.0
 		"bounce":
-			squash = -0.35
-			_puff(feet, Color("ffe9a8"), 14, 240, 300, 8)
-		"dash", "flip":
-			_puff(Vector2(sim.x, sim.y), Color("7ffff0"), 14, 220, 0, 7)
+			fx.add("impact", feet, 0.6, PAPER[w])
+			fx.say("BOING!", feet + Vector2(0, -30), 34, ACCENT[w])
+		"dash":
+			fx.add("smear", mid - Vector2(sim.face * 60, 0), 0.9, PAPER[w], Vector2.ZERO, 0.0, sim.face, 14.0)
+			fx.add("puff", mid - Vector2(sim.face * 24, 0), 0.5, PAPER[w])
+		"flip":
+			fx.add("twinkle", mid, 1.1, ACCENT[w])
 		"hurt":
-			_puff(Vector2(sim.x, sim.y), Color("ef4a32"), 18, 300, 600, 8)
-			shake = 0.0 if game.reduced else 10.0
-			flash = 0.0 if game.reduced else 0.4
+			fx.add("splash", mid, 1.0, Color("ef4a32"))
+			fx.say("OW!", mid + Vector2(0, -50), 44, Color("ef4a32"))
+			director.shake = 0.0 if calm else 9.0
+			flash = 0.0 if calm else 0.35
 		"slam":
-			shake = 0.0 if game.reduced else 14.0
-			_puff(Vector2(sim.bx, sim.level.boss.floor), PAPER[sim.level.world], 24, 420, 700, 12)
+			var at := Vector2(sim.bx, sim.level.boss.floor)
+			for side: float in [-1.0, 1.0]:
+				fx.add("puff", at + Vector2(side * 90, -26), 1.25, PAPER[w], Vector2(side * 260, 0), 0.0, side, 12.0)
+			fx.say("THOOM!", at + Vector2(0, -190), 58, PAPER[w])
+			director.shake = 0.0 if calm else 12.0
 		"boss_start":
-			shake = 0.0 if game.reduced else 12.0
+			director.shake = 0.0 if calm else 8.0
 		"boss_hit", "boss_down":
 			var at := sim.boss_rect().get_center()
-			_poof = at
-			shake = 0.0 if game.reduced else 18.0
-			flash = 0.0 if game.reduced else 0.7
-			punch = 0.0 if game.reduced else 0.06
-			_puff(at, ACCENT[sim.level.world], 30, 620, 500, 14)
-			_puff(at, PAPER[sim.level.world], 20, 420, 300, 10)
+			fx.add("impact", at, 2.0, Color("fff1a0"), Vector2.ZERO, 0.0, 1.0, 13.0)
+			fx.add("splash", at, 1.8, ACCENT[w], Vector2.ZERO, 0.0, 1.0, 12.0)
+			fx.say("CRACK!" if kind == "boss_hit" else "KA-POW!", at + Vector2(0, -110), 70, ACCENT[w])
+			director.shake = 0.0 if calm else 14.0
+			director.punch = 0.0 if calm else 0.05
+			flash = 0.0 if calm else 0.55
+			_puff(at, PAPER[w], 14, 420, 300, 9)
 			if kind == "boss_down":
 				pop = 1.0
-				_puff(at, ACCENT[sim.level.world], 70, 900, 600, 18)
+				for i in 12:
+					fx.add("twinkle", at + Vector2.from_angle(i * TAU / 12.0) * 120.0, 1.2, ACCENT[w], Vector2.from_angle(i * TAU / 12.0) * 500.0, 0.0, 1.0, 7.0)
+	if w == 0:
+		wood.react(kind, mid)
 
 func die() -> void:
 	dead = true
-	_puff(Vector2(game.sim.x, clampf(game.sim.y, 20, 690)), DUST[game.sim.level.world], 34, 380, 600, 12)
+	var at := Vector2(game.sim.x, clampf(game.sim.y, 20, 690))
+	fx.add("splash", at, 1.6, DUST[game.sim.level.world])
+	fx.add("impact", at, 1.0, PAPER[game.sim.level.world])
+	if game.sim.level.world == 0:
+		wood.react("die", at)
 
-func _layer(n: String, factor: float, dy := 0.0, a := 1.0) -> void:
+func layer(n: String, factor: float, dy := 0.0, a := 1.0) -> void:
 	var t := art(n)
 	var w := float(t.get_width())
 	var off := -fposmod(cam * factor, w)
@@ -174,22 +205,6 @@ func _layer(n: String, factor: float, dy := 0.0, a := 1.0) -> void:
 	while off < 1280.0:
 		draw_texture(t, Vector2(off, dy), Color(1, 1, 1, a))
 		off += w
-
-func _hero_frame() -> String:
-	var s: Sim = game.sim
-	if s.invuln > 0.9 and s.lock > 0.0:
-		return "hero_hurt0"
-	if s.dash > 0.0:
-		return "hero_dash0"
-	if s.gliding:
-		return "hero_glide0"
-	if s.wall != 0:
-		return "hero_wall0"
-	if not s.grounded and s.coyote < 0.05:
-		return "hero_jump0" if s.vy < 0.0 else "hero_fall0"
-	if absf(s.vx) > 30.0:
-		return "hero_run%d" % (int(clock * 14.0) % 8)
-	return "hero_idle%d" % (int(clock * 3.0) % 4)
 
 ## Draws a texture with its bottom centre (or centre) at `at`.
 func _sprite(t: Texture2D, at: Vector2, scale := Vector2.ONE, pivot := Vector2(0.5, 1.0), mod := Color.WHITE, rot := 0.0) -> void:
@@ -201,15 +216,20 @@ func _draw() -> void:
 	var sim: Sim = game.sim
 	var lv := sim.level
 	var w: int = lv.world
-	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	draw_texture(art("sky"), Vector2.ZERO)
-	_layer("far", 0.15)
-	_draw_scenery(w)
-	_layer("mid", 0.45, 0.0)
+	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * director.shake
+	if w == 0:
+		wood.draw_back(game.reduced)
+	else:
+		draw_texture(art("sky"), Vector2.ZERO)
+		layer("far", 0.15)
+		_draw_scenery(w)
+		layer("mid", 0.45, 0.0)
 	var o := Vector2(-cam, 0) + jitter
 	if w == 1:
 		o = (o / 3.0).floor() * 3.0
 	var vis := Rect2(cam - 200, -200, 1680, 1200)
+	if w == 0:
+		wood.draw_ground(o, game.reduced)
 	# goal, checkpoints
 	var door := Vector2(lv.door[0], lv.door[1])
 	if sim.bhp <= 0:
@@ -253,26 +273,26 @@ func _draw() -> void:
 		else:
 			var bob := 1.0 if w == 1 else 1.0 + sin(clock * 9.0 + i) * 0.04
 			_sprite(art("walker_%d" % frame), p + o + Vector2(0, 3), Vector2(f, bob) * WALKER_SCALE[w], WALKER_PIVOT[w])
-	var scale: float = HERO_SCALE[w]
+	var scale_h: float = HERO_SCALE[w]
 	var pivot: Vector2 = HERO_PIVOT[w]
 	if lv.has("boss"):
 		_draw_boss(o)
-	if sim.dash > 0.0 or sim.vy < -850.0:
-		var dir := Vector2(sim.vx, sim.vy * sim.g).normalized()
+	if sim.vy < -850.0:
 		for i in 7:
-			var off := dir.orthogonal() * (i - 3) * 13.0
-			var at := Vector2(sim.x, sim.y) + o + off - dir * (30.0 + fposmod(i * 37.0 + clock * 400.0, 50.0))
-			draw_line(at, at - dir * 46.0, Color(PAPER[w], 0.8), 3.0)
+			var off := (i - 3) * 9.0
+			var top := Vector2(sim.x + off, sim.y + 50.0 + fposmod(i * 37.0 + clock * 400.0, 40.0)) + o
+			draw_line(top, top + Vector2(0, 40), Color(PAPER[w], 0.8), 3.0)
 	for t in trail:
-		_sprite(art(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(t[2], t[3]) * scale, pivot, Color(GHOST[w], t[4] * 1.6))
+		_sprite(art(t[1]), t[0] + o + Vector2(0, Sim.HH * t[3]), Vector2(t[2], t[3]) * scale_h, pivot, Color(GHOST[w], t[4] * 1.6))
 	if game.state in ["play", "done"] and not dead and (sim.invuln <= 0.0 or int(clock * 14.0) % 3 != 0):
-		var stretch := Vector2.ONE if w == 1 else Vector2(1.0 + squash * 0.7, 1.0 - squash)
-		_sprite(art(_hero_frame()), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, stretch * Vector2(sim.face, sim.g) * scale, pivot)
+		hero.draw_cape(self, o, w)
+		_sprite(art("hero_" + hero.frame), Vector2(sim.x, sim.y + Sim.HH * sim.g) + o, Vector2(sim.face, sim.g) * scale_h, pivot)
 	for p in parts:
 		_draw_particle(w, p.pos + o, p.size * minf(1.0, p.life * 3.0), p.col, p.vel)
+	fx.draw(o, w)
 	if lv.has("chase") and game.state == "play":
 		_draw_eraser(o)
-	_layer("near", 1.2, [20.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
+	layer("near", 1.2, [8.0, 0.0, 10.0, 16.0, 12.0][w], 0.96)
 	if flash > 0.0:
 		draw_rect(Rect2(-40, -40, 1360, 800), Color(1, 0.97, 0.9, flash * 0.6))
 	# chalk signs

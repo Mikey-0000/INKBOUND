@@ -28,7 +28,6 @@ def hero(name, f):
         for k in (-4, 10):
             c.move_to(ex + k, ey - 7); c.line_to(ex + k + 3, ey + 4); c.set_source_rgb(*rgb('#c8372d')[:3]); c.set_line_width(4); c.stroke()
     c.save(); body_frame(c, p)
-    path(c, tail_pts(p)); fs(c, '#c8372d')
     def sleeve(i, sx):
         hx, hy = inv_body_point(p, *p['hands'][i])
         mx, my = (sx + hx) / 2, (-96 + hy) / 2

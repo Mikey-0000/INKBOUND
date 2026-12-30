@@ -29,6 +29,7 @@ var _respawn_wait := 0.0
 var freeze := 0          ## hit-stop frames
 var slow := 0.0          ## slow motion after a boss falls
 var _tick := 0
+var _finish := 0.0       ## time left to celebrate before the results page
 const BOSS_NAMES := ["The Acorn King", "Baron von Tome", "The Lantern Lord", "The Scribble Monster", "The Great Eraser"]
 const BOSS_TIPS := ["Stomp him while he is dizzy.", "Stomp him from above.", "Dash into him when his tongue is out.", "Flip with him. Stomp when he rests.", "Stomp the key while he is stuck."]
 const STOP := {"stomp": 4, "hurt": 7, "boss_hit": 11, "boss_down": 26}
@@ -97,6 +98,13 @@ func sound(sfx: String) -> void:
 	p.stream = load("res://audio/%s.ogg" % sfx)
 	p.play()
 
+func begin_story() -> void:
+	ui.page.turn()
+	sound("turn")
+	state = "intro"
+	music("menu")
+	ui.show_intro(play.bind(0))
+
 func show_title() -> void:
 	get_tree().paused = false
 	state = "title"
@@ -105,6 +113,8 @@ func show_title() -> void:
 	ui.title()
 
 func show_map() -> void:
+	ui.page.turn()
+	sound("turn")
 	get_tree().paused = false
 	state = "map"
 	music("menu")
@@ -123,16 +133,25 @@ func load_world(w: int) -> void:
 	_respawn_wait = 0.0
 	freeze = 0
 	slow = 0.0
+	_finish = 0.0
 	view.build()
 
 func play(w: int) -> void:
+	ui.page.turn()
+	sound("turn")
 	get_tree().paused = false
 	load_world(w)
 	state = "play"
 	music("w%d" % w)
 	ui.hud()
-	ui.reveal()
 	ui.banner(NAMES[w], sim.level.subtitle)
+	_opening_shot()
+
+## A short look ahead down the path before settling on the courier.
+func _opening_shot() -> void:
+	if reduced:
+		return
+	view.director.play([[0.0, 1900.0, 420.0, 1.16], [1.1, 1750.0, 430.0, 1.13], [2.8, 640.0, 360.0, 1.0]])
 
 func toggle_reduced() -> void:
 	reduced = not reduced
@@ -155,6 +174,8 @@ func respawn() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if state != "play":
 		return
+	if view.director.cinematic() and (event.is_action_pressed("jump") or event.is_action_pressed("left") or event.is_action_pressed("right")):
+		view.director.skip()
 	if event.is_action_pressed("pause"):
 		set_pause(not get_tree().paused)
 	elif event.is_action_pressed("dash"):
@@ -163,6 +184,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_flip = true
 
 func _physics_process(_delta: float) -> void:
+	if _finish > 0.0 and not get_tree().paused:
+		_finish -= Sim.DT
+		if _finish <= 0.0 and state == "done":
+			ui.complete()
 	if get_tree().paused or state != "play":
 		_dash = false
 		_flip = false
@@ -191,6 +216,8 @@ func _physics_process(_delta: float) -> void:
 		view.burst(e)
 		if not reduced:
 			freeze = maxi(freeze, STOP.get(e, 0))
+		if e == "boss_down":
+			ui.restore_from((sim.boss_rect().get_center() - Vector2(view.cam, 0)))
 		if e == "boss_start":
 			hp = 3
 			music("boss")
@@ -241,4 +268,7 @@ func _collect() -> void:
 		cleared[world] = true
 		best_pages[world] = maxi(best_pages[world], pages)
 		save()
-		ui.complete()
+		view.fx.say("DELIVERED!", Vector2(sim.x, sim.y - 90), 56, Color("ffd23a"))
+		for i in 10:
+			view.fx.add("twinkle", Vector2(sim.x, sim.y - 20), 1.0, Color("ffd23a"), Vector2.from_angle(i * TAU / 10.0) * 420.0, 0.0, 1.0, 7.0)
+		_finish = 1.8

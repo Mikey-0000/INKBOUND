@@ -1,6 +1,7 @@
 """Level layouts. Writes levels/w*.json and paints every platform to match."""
 import importlib, json, math, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "styles"))
+import inkwood_set
 
 FLOOR = 600
 
@@ -128,7 +129,10 @@ def build(root):
         out = f'{root}/art/w{i}'
         os.makedirs(out, exist_ok=True)
         for n, (x, y, w, h) in enumerate(d['solids']):
-            style.block(w, h, y <= 0, i * 100 + n).save(f'{out}/s{n}.webp', quality=90, method=4)
+            if i == 0:  # organic painted ground; see styles/inkwood_set.py
+                inkwood_set.ground(w, h, False, n * 7 + 3).save(f'{out}/s{n}.webp', quality=92, method=4)
+            else:
+                style.block(w, h, y <= 0, i * 100 + n).save(f'{out}/s{n}.webp', quality=90, method=4)
         for n, (x, y, w, h) in enumerate(d['hazards']):
             style.hazard(w, y == 70).save(f'{out}/h{n}.png')
         for n, m in enumerate(d['movers']):

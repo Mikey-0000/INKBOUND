@@ -1,12 +1,19 @@
 """Writes each world's art set into art/w<n>/."""
 import os, sys, importlib
 from common import *
-import bosses
+import common
+import bosses, inkwood_set, fx
 
 def build(world, root):
     m = importlib.import_module(f'w{world}')
     out = f'{root}/art/w{world}'; os.makedirs(out, exist_ok=True)
     m.backgrounds(out)
+    plain = {'happy': 'blink', 'squint': 'blink', 'wide': 'open'}
+    base = common.pose
+    if world:  # the other styles only know open, blink and crossed eyes
+        def simple(name, f):
+            p = base(name, f); p['eyes'] = plain.get(p['eyes'], p['eyes']); p['mouth'] = 'o' if p['mouth'] == 'o' else 'smile'; return p
+        m.pose = simple
     for name, n in POSES.items():
         for f in range(n):
             m.hero(name, f).save(f'{out}/hero_{name}{f}.png')
@@ -19,5 +26,9 @@ def build(world, root):
         m.eraser().save(f'{out}/eraser.png')
 
 if __name__ == '__main__':
+    fx.build('../../art/fx')
     for w in ([int(a) for a in sys.argv[1:]] or range(5)):
-        build(w, '../..'); bosses.build(w, '../..'); print('world', w + 1)
+        build(w, '../..'); bosses.build(w, '../..')
+        if w == 0:
+            inkwood_set.build('../../art/w0')
+        print('world', w + 1)

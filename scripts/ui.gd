@@ -13,6 +13,12 @@ var hud_draw: Control
 var card: TitleCard
 var wipe: ColorRect
 var _wipe := 0.0
+var page: PageTurn
+var intro: Intro
+var backdrop: TextureRect
+var _drain := 0.0
+var _bloom := 9.0
+var _bloom_at := Vector2(0.5, 0.5)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -24,16 +30,19 @@ func _ready() -> void:
 uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform int style = 0;
 uniform float frame = 0.0;
+uniform float drain = 0.0;
+uniform float bloom = 9.0;
+uniform vec2 bloom_at = vec2(0.5);
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 d = UV - 0.5;
 	float vig = smoothstep(0.3, 0.82, length(d * vec2(1.0, 0.9)));
+	float edge = 0.0;
 	if (style == 0) {
-		// old film: flicker, grain and the odd scratch
+		// old film, kept gentle: soft grain, a breath of flicker and a warm vignette
 		float n = hash(floor(UV * vec2(640.0, 360.0)) + frame) - 0.5;
-		float line = step(0.93, hash(vec2(frame, 3.0))) * (1.0 - step(0.0012, abs(UV.x - hash(vec2(frame, 7.0)))));
-		float flick = (hash(vec2(frame, 1.0)) - 0.5) * 0.035;
-		COLOR = vec4(vec3(0.07, 0.03, 0.0) + line * 0.8, clamp(vig * 0.7 + n * 0.09 + flick + line * 0.4, 0.0, 1.0));
+		float flick = (hash(vec2(frame, 1.0)) - 0.5) * 0.012;
+		COLOR = vec4(0.09, 0.04, 0.02, clamp(vig * 0.36 + n * 0.03 + flick, 0.0, 1.0));
 	} else if (style == 3) {
 		// hand-drawn "boil": the whole drawing wobbles a few times a second
 		vec2 cell = SCREEN_UV * vec2(38.0, 22.0);
@@ -43,6 +52,18 @@ void fragment() {
 	} else {
 		float k = style == 1 ? 0.6 : (style == 2 ? 0.22 : 0.42);
 		COLOR = vec4(0.03, 0.0, 0.04, vig * k);
+	}
+	if (drain > 0.001) {
+		// the boss has stolen the colour; it floods back out in a ragged ink ring
+		vec2 q = (SCREEN_UV - bloom_at) * vec2(1.7778, 1.0);
+		float ang = atan(q.y, q.x);
+		float r = length(q) + sin(ang * 9.0) * 0.022 + sin(ang * 23.0) * 0.009;
+		if (r > bloom) {
+			vec3 base = mix(texture(screen, SCREEN_UV).rgb, COLOR.rgb, COLOR.a);
+			float grey = dot(base, vec3(0.3, 0.59, 0.11));
+			COLOR = vec4(mix(base, vec3(grey * 0.82 + 0.1), drain), 1.0);
+			if (bloom > 0.001 && r - bloom < 0.016) COLOR.rgb = vec3(0.07, 0.04, 0.07);
+		}
 	}
 }"""
 	var mat := ShaderMaterial.new()
@@ -64,6 +85,9 @@ void fragment() {
 	wipe.material = w
 	wipe.visible = false
 	add_child(wipe)
+	page = PageTurn.new()
+	page.off = game.reduced
+	add_child(page)
 
 ## Uncover the screen with this world's own transition.
 func reveal() -> void:
@@ -146,50 +170,122 @@ func _art(tex: String, pos: Vector2, scale := 1.0) -> TextureRect:
 	root.add_child(t)
 	return t
 
+## Colour returns outwards from this screen position.
+func restore_from(at: Vector2) -> void:
+	_bloom_at = at / Vector2(1280, 720)
+	_bloom = 0.0
+
 func title() -> void:
 	_clear()
-	var l := _label("INKBOUND", 170, Vector2(0, 90), 1280, TITLE, Color("fff1d6"), 34)
-	l.add_theme_color_override("font_shadow_color", Color("ef4a32"))
-	l.add_theme_constant_override("shadow_offset_x", 9)
-	l.add_theme_constant_override("shadow_offset_y", 11)
-	_label("Somebody is erasing the world. Deliver the colour.", 36, Vector2(0, 300), 1280, HAND, Color("fff1d6"), 10)
-	var hero := _art("w0/hero_run2", Vector2(90, 330), 0.75)
-	hero.create_tween().set_loops().tween_property(hero, "position:y", 312.0, 0.5).set_trans(Tween.TRANS_SINE)
-	_art("w0/walker_0", Vector2(960, 440), 0.9)
-	_button("START READING", Vector2(450, 420), game.show_map).grab_focus()
-	var m := _button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 510), func(): pass)
+	var logo := Logo.new()
+	logo.still = game.reduced
+	root.add_child(logo)
+	var sub := _label("Somebody is erasing the world. Deliver the colour.", 34, Vector2(0, 268), 1280, HAND, Color("fff1d6"), 10)
+	root.add_child(Runner.new())
+	var buttons := [
+		_button("BEGIN THE STORY", Vector2(450, 366), game.begin_story),
+		_button("CHAPTERS", Vector2(450, 448), game.show_map),
+		_button("REDUCED MOTION: " + ("ON" if game.reduced else "OFF"), Vector2(450, 530), func(): pass, Vector2(380, 56), "button", 24),
+	]
+	var m: Button = buttons[2]
 	m.pressed.connect(func(): game.toggle_reduced(); m.text = "REDUCED MOTION: " + ("ON" if game.reduced else "OFF"))
+	if not game.reduced:
+		sub.modulate.a = 0.0
+		sub.create_tween().tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(1.3)
+		for i in 3:
+			var button: Button = buttons[i]
+			var at := button.position
+			button.position = at + Vector2(0, 420)
+			button.create_tween().tween_property(button, "position", at, 0.55).set_delay(1.4 + i * 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	buttons[1 if game.cleared.has(true) else 0].grab_focus()
 
+func show_intro(after: Callable) -> void:
+	_clear()
+	intro = Intro.new()
+	intro.game = game
+	root.add_child(intro)
+	intro.finished.connect(func(): intro = null; after.call(), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+## A shelf of five illustrated books; the page behind takes on the chosen one.
 func map() -> void:
 	_clear()
-	_label("PICK A CHAPTER", 84, Vector2(0, 40), 1280, TITLE, Color("fff1d6"), 22)
-	var spots := [Vector2(60, 200), Vector2(305, 340), Vector2(530, 190), Vector2(755, 350), Vector2(990, 210)]
+	backdrop = TextureRect.new()
+	backdrop.texture = load("res://art/w0/sky.webp")
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(backdrop)
+	var shade := ColorRect.new()
+	shade.color = Color(0.08, 0.04, 0.08, 0.34)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shade)
+	var head := _label("PICK A CHAPTER", 62, Vector2(0, 48), 1280, TitleCard.FONTS[0], Color("fff1d6"), 18)
+	var name_tag := _label("", 44, Vector2(0, 548), 1280, TitleCard.FONTS[0], Color("fff1d6"), 14)
+	var info := _label("", 28, Vector2(0, 610), 1280, HAND, Color("fff1d6"), 8)
 	var first: Button
 	for i in 5:
-		var at: Vector2 = spots[i]
-		var b := _button("", at, game.play.bind(i), Vector2(230, 220), "ticket%d" % i)
-		b.rotation = [-0.05, 0.04, -0.02, 0.05, -0.04][i]
+		var at := Vector2(30 + i * 247, 190)
+		var b := Button.new()
+		b.position = at
+		b.size = Vector2(232, 300)
+		b.pivot_offset = b.size / 2
+		for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+		var cover := TextureRect.new()
+		cover.texture = load("res://art/covers/cover%d.png" % i)
+		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(cover)
+		var badge := Control.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.draw.connect(_draw_badge.bind(badge, i))
+		b.add_child(badge)
+		root.add_child(b)
+		var lift := func(up: bool):
+			var t := b.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			t.tween_property(b, "scale", Vector2.ONE * (1.12 if up else 1.0), 0.25)
+			t.tween_property(b, "position:y", at.y - (22.0 if up else 0.0), 0.25)
+			t.tween_property(b, "rotation", (-0.025 if i % 2 else 0.025) if up else 0.0, 0.25)
+			if up:
+				b.move_to_front()
+				name_tag.text = game.NAMES[i]
+				name_tag.add_theme_font_override("font", TitleCard.FONTS[i])
+				name_tag.add_theme_font_size_override("font_size", [46, 28, 46, 52, 38][i])
+				info.text = "%s     Boss: %s" % [game.BLURB[i], game.BOSS_NAMES[i]]
+				backdrop.texture = load("res://art/w%d/sky.webp" % i)
+				backdrop.modulate.a = 0.3
+				backdrop.create_tween().tween_property(backdrop, "modulate:a", 1.0, 0.35)
+		b.focus_entered.connect(lift.bind(true))
+		b.focus_exited.connect(lift.bind(false))
+		b.mouse_entered.connect(b.grab_focus)
+		b.pressed.connect(func(): game.sound("post"); game.play(i))
+		if not game.reduced:
+			b.position.y = 760
+			b.create_tween().tween_property(b, "position:y", at.y, 0.5).set_delay(0.08 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		if not first:
 			first = b
-		var icon := _art("w%d/walker_0" % i, [Vector2(45, 6), Vector2(46, 14), Vector2(45, 6), Vector2(45, 6), Vector2(45, 14)][i], [0.5, 1.0, 0.5, 0.5, 0.5][i])
-		if i == 1:
-			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var parts := [icon]
-		parts.append(_label("%d" % (i + 1), 52, Vector2(8, 0), 50, TITLE, Color("fff1d6"), 12))
-		parts.append(_label(BLURBS(i), 22, Vector2(0, 142), 230))
-		parts.append(_label("pages %d/3%s" % [game.best_pages[i], "   CLEARED" if game.cleared[i] else ""], 22, Vector2(0, 172), 230))
-		for p in parts:
-			root.remove_child(p)
-			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(p)
-		var n := _label(game.NAMES[i], 30, at + Vector2(-20, 232), 270, TITLE, Color("fff1d6"), 10)
-		n.autowrap_mode = TextServer.AUTOWRAP_WORD
-		n.size = Vector2(270, 80)
-	_button("BACK", Vector2(450, 610), game.show_title)
+	_button("BACK", Vector2(540, 658), game.show_title, Vector2(200, 50), "button", 24)
+	head.move_to_front()
+	name_tag.move_to_front()
+	info.move_to_front()
 	first.grab_focus()
 
-func BLURBS(i: int) -> String:
-	return game.BLURB[i]
+## Progress on a cover: colour pages as stars, a ribbon once delivered.
+func _draw_badge(on: Control, i: int) -> void:
+	for k in 3:
+		var c := Vector2(86 + k * 30, 276)
+		var pts := PackedVector2Array()
+		for j in 10:
+			pts.append(c + Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (13.0 if j % 2 == 0 else 6.0))
+		on.draw_colored_polygon(pts, Color("ffd23a") if k < game.best_pages[i] else Color(0.1, 0.07, 0.1, 0.85))
+		pts.append(pts[0])
+		on.draw_polyline(pts, Color("140d14"), 3.0, true)
+	on.draw_string_outline(TitleCard.FONTS[0], Vector2(22, 48), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 10, Color("140d14"))
+	on.draw_string(TitleCard.FONTS[0], Vector2(22, 48), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("fff1d6"))
+	if game.cleared[i]:
+		var ribbon := PackedVector2Array([Vector2(186, -4), Vector2(218, -4), Vector2(218, 86), Vector2(202, 70), Vector2(186, 86)])
+		on.draw_colored_polygon(ribbon, Color("d8402c"))
+		ribbon.append(ribbon[0])
+		on.draw_polyline(ribbon, Color("140d14"), 4.0)
+		on.draw_circle(Vector2(202, 36), 9, Color("fff1d6"))
 
 func hud() -> void:
 	_clear()
@@ -204,7 +300,22 @@ func _process(delta: float) -> void:
 		(wipe.material as ShaderMaterial).set_shader_parameter("p", _wipe)
 		wipe.visible = _wipe > 0.0
 	var mat: ShaderMaterial = overlay.material
+	page.off = game.reduced
 	mat.set_shader_parameter("style", game.sim.level.world)
+	var taken: bool = game.state == "play" and game.sim.boss_active()
+	if taken:
+		_drain = move_toward(_drain, 0.6, delta * 0.8)
+		_bloom = 0.0
+	elif _drain > 0.0 and game.state in ["play", "done"] and game.sim.level.has("boss") and game.sim.bhp <= 0:
+		_bloom += delta * 1.1
+		if _bloom > 2.4:
+			_drain = 0.0
+	else:
+		_drain = 0.0
+		_bloom = 0.0
+	mat.set_shader_parameter("drain", _drain)
+	mat.set_shader_parameter("bloom", _bloom)
+	mat.set_shader_parameter("bloom_at", _bloom_at)
 	mat.set_shader_parameter("frame", 0.0 if game.reduced else floorf(Time.get_ticks_msec() / 83.0))
 	if is_instance_valid(hud_draw):
 		hud_draw.queue_redraw()
@@ -254,7 +365,7 @@ func complete() -> void:
 	_label("COLOUR RETURNS!" if last else "DELIVERED!", 82, Vector2(330, 115), 620, TITLE)
 	var secs := int(game.play_time)
 	_label("Time %d:%02d     Ink drops %d/%d\nColour pages %d/3" % [secs / 60, secs % 60, game.drops, game.sim.level.inks.size(), game.pages], 34, Vector2(330, 230), 620).size.y = 110
-	var h := _art("w%d/hero_jump0" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
+	var h := _art("w%d/hero_victory3" % game.world, Vector2(520, 320) if game.world != 1 else Vector2(520, 330), 0.5 if game.world != 1 else 1.0)
 	if game.world == 1:
 		h.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if last:

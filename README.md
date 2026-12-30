@@ -38,7 +38,8 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
     python3 tools/levels.py   # run inside tools/: level JSON and platform art
     python3 tools/audio.py    # music and sound effects
     cd tools && python3 ui_art.py          # menu paper
-    cd tools/styles && python3 build.py    # backdrops, courier, enemies, items
+    cd tools/styles && python3 build.py    # backdrops, courier, enemies, items, effects
+    cd tools && python3 covers.py          # chapter covers, comic close-ups
     godot --headless --import .
     godot --headless -s tests/solve.gd                    # every page, boss and exit is beatable
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving

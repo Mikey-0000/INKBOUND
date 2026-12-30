@@ -40,7 +40,6 @@ def hero(name, f):
         fx, fy = p['feet'][i]
         k.line([(hip[0], hip[1] + p['bob']), (fx, fy - 8)], w=13)
         k.solid(circ(fx, fy - 4, 27, 14, 9), '#a8342a', .3)
-    k.solid(bp(tail_pts(p)), '#ee4a3c', .9)
     h0, h1 = p['hands']
     k.line([B(-26, -104), h0], w=10); k.solid(circ(h0[0], h0[1], 14, 14, 8), '#ffd9a0', 0, 4)
     k.solid(bp([(-26, -124), (30, -124), (60, -52), (-54, -50)]), '#3a8fe0', -.9)

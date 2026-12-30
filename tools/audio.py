@@ -93,6 +93,8 @@ def sfx():
     s('boss_down', [(i * 0.11, tone(200 - i * 16, 0.4, 'square', decay=8, bend=-0.6), 0.45) for i in range(7)] + [(0.8, tone(note(72), 0.8, 'bell', decay=3), 0.4)], 1.7)
     s('slam', [(0, tone(70, 0.4, decay=9, bend=-0.5), 0.8), (0, hiss(0.3, 12, False), 0.3)], 0.42)
     s('spit', [(0, tone(520, 0.16, 'square', decay=16, bend=-0.5), 0.25)], 0.18)
+    s('turn', [(0, hiss(0.45, 7), 0.3), (0.08, hiss(0.25, 14, False), 0.2), (0.3, tone(90, 0.12, decay=30), 0.3)], 0.5)
+    s('erase', [(i * 0.17, hiss(0.14, 16, False), 0.45) for i in range(8)] + [(0.2, tone(180, 1.2, 'sine', decay=1.5, bend=-0.6), 0.3)], 1.5)
     s('win', [(i * 0.14, tone(note(n), 0.8, 'marimba', decay=4), 0.45) for i, n in enumerate((60, 64, 67, 72, 76, 72, 79))], 1.8)
 
 os.makedirs('audio', exist_ok=True)

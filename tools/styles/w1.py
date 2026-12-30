@@ -26,8 +26,6 @@ def hero(name, f):
     ox, oy = 40, 64
     m = lambda x, y: (round(ox + x / 6.5), round(oy + y / 6.5))
     bob = round(p['bob'] / 6.5)
-    tail = [m(*q) for q in tail_pts(p)]
-    d.polygon([(x, y + 1 + bob) for x, y in tail], fill='#e0324a', outline='#12081a')
     for i, hip in enumerate([(-10, -52), (14, -52)]):
         fx, fy = m(*p['feet'][i])
         d.line([m(hip[0], hip[1] + p['bob']), (fx, fy - 2)], fill='#12081a', width=3)

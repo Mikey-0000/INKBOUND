@@ -9,8 +9,8 @@ def finish(im, seed=1, wrap=False, amt=26):
     a[..., :3] = a[..., :3] * np.array([1.02, .97, .87]) + np.array([8, 4, 0])
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
 
-def hero(name, f):
-    p = pose(name, f); s, c = canvas(HW_, HH_); c.translate(AX, AY)
+def hero(name, f, k=1, cape=False):
+    p = pose(name, f); s, c = canvas(HW_ * k, HH_ * k); c.scale(k, k); c.translate(AX, AY)
     if p['glide']:
         hose(c, (-46, -214), (-20, -262), (0, -290), 6); hose(c, (56, -214), (30, -262), (0, -290), 6)
         path(c, [(-150, -262), (-110, -318), (0, -336), (110, -318), (150, -262), (90, -282), (45, -262), (0, -284), (-45, -262), (-90, -282)]); ink(c, '#f6e7b8', 7)
@@ -18,7 +18,8 @@ def hero(name, f):
         fx, fy = p['feet'][i]
         hose(c, (hip[0], hip[1] + p['bob']), (fx - 16 + i * 30, (hip[1] + fy) / 2), (fx, fy - 6)); shoe(c, fx, fy, .45 if fy < -20 and fx < 0 else -.1)
     c.save(); body_frame(c, p)
-    path(c, tail_pts(p)); ink(c, '#d8402c')
+    if cape:
+        path(c, tail_pts(p)); ink(c, '#d8402c')
     h0 = inv_body_point(p, *p['hands'][0])
     hose(c, (-24, -96), (-74, -112 if h0[1] < -100 else -70), h0, 12); glove(c, *h0, 2.6 if h0[1] > -100 else -2.0)
     path(c, [(-30, -110), (30, -110), (46, -56), (20, -42), (-30, -46), (-42, -62)]); ink(c, '#2f5f86')
@@ -29,6 +30,14 @@ def hero(name, f):
     path(c, [(2, -184), (48, -188), (76, -156), (60, -120), (14, -112), (-22, -132), (-22, -166)]); ink(c, '#f8e9c8', 5)
     if p['eyes'] == 'open':
         pie_eye(c, 18, -162, 14, 21, 4); pie_eye(c, 52, -163, 12, 19, 4)
+    elif p['eyes'] == 'wide':
+        pie_eye(c, 16, -165, 17, 26, 4); pie_eye(c, 53, -166, 15, 23, 4)
+    elif p['eyes'] in ('happy', 'squint'):
+        for ex in (18, 52):
+            if p['eyes'] == 'happy':
+                c.arc(ex, -156, 12, math.pi + .3, -.3); c.set_source_rgb(*INKC); c.set_line_width(7); c.stroke()
+            else:
+                hose(c, (ex - 12, -170), (ex, -162), (ex - 10 + 24, -162), 6); hose(c, (ex - 12, -154), (ex, -162), (ex + 14, -162), 6)
     else:
         for ex in (18, 52):
             if p['eyes'] == 'x':
@@ -37,6 +46,12 @@ def hero(name, f):
                 c.arc(ex, -166, 11, .25, math.pi - .25); c.set_source_rgb(*INKC); c.set_line_width(6); c.stroke()
     if p['mouth'] == 'o':
         ellipse(c, 40, -127, 11, 14); ink(c, '#5a1a1c', 4)
+    elif p['mouth'] == 'grin':
+        path(c, [(8, -142), (40, -136), (70, -146), (58, -114), (36, -104), (16, -118)]); ink(c, '#5a1a1c', 4)
+        ellipse(c, 40, -113, 13, 7); c.set_source_rgb(*rgb('#e8705a')[:3]); c.fill()
+    elif p['mouth'] == 'grit':
+        path(c, [(16, -134), (44, -138), (66, -132), (44, -122)]); ink(c, '#fff8e8', 4)
+        c.move_to(20, -131); c.line_to(62, -131); c.set_source_rgb(*INKC); c.set_line_width(2.5); c.stroke()
     else:
         path(c, [(14, -137), (40, -132), (64, -140), (52, -118), (32, -114)]); ink(c, '#5a1a1c', 4)
         ellipse(c, 40, -119, 11, 5); c.set_source_rgb(*rgb('#e8705a')[:3]); c.fill()
@@ -46,7 +61,7 @@ def hero(name, f):
     h1 = inv_body_point(p, *p['hands'][1])
     hose(c, (26, -96), (74, -80 if h1[1] < -100 else -110), h1, 12); glove(c, *h1, -1.2 if h1[1] < -100 else .4)
     c.restore()
-    return finish(to_image(s), 3, amt=14)
+    return finish(to_image(s), 3, amt=9 if k > 1 else 14)
 
 def walker(f):
     s, c = canvas(280, 240); c.translate(140, 228); q = math.sin(f / 4 * math.tau)

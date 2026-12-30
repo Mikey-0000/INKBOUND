@@ -16,4 +16,18 @@ Each world also has its own lettering (`fonts/w0-w4`), title card, screen transi
 
 Game feel: hit-stop and camera punch on impacts, slow motion when a boss falls, speed lines, running dust, a slightly floatier jump apex.
 
+## Presentation layer
+Art and camera never touch the simulation (`scripts/sim.gd`).
+
+- `hero_anim.gd` picks the courier's drawn frame and simulates the cape.
+- `camera_director.gd` follows with look-ahead, plays the chapter opening shot, closes in on boss arrivals and victory.
+- `inkwood_scene.gd` is chapter 1's living set: trees that watch and react, a sun with moods, swaying plants, birds, butterflies, falling leaves, a windmill. Background gets a haze wash so platforms stay readable.
+- `fx.gd` plays drawn effects and lettered sound words.
+- A boss drains the page to grey; beating it floods the colour back in an inked ring.
+- `intro.gd` (skippable comic), `page_turn.gd`, `logo.gd` and the cover shelf in `ui.gd` make the storybook front end.
+
+The Inkwood is the reference slice. Chapters 2 to 5 share the animation, camera, effects, covers and transitions, but still use their earlier scenery.
+
+Reduced motion also stops the camera shot and zooms, page turns, panel slides, shake and flashes.
+
 Reduced motion stops the flicker, boil and drifting effects.
