@@ -4,20 +4,15 @@ import os
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-from import_frames import clear, main
+from import_frames import main
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-sheet = Image.open(f'{ROOT}/art_src/reference/nib_run_sheet.png').convert('RGB')
+sheet = Image.open(f'{ROOT}/art_src/reference/nib_run_sheet.png').convert('RGBA')      # delivered already transparent
 cw, ch = sheet.width // 4, sheet.height // 3
 cells, faces, lows = [], [], []
 for i in range(12):
-    c = np.array(clear(sheet.crop((i % 4 * cw, i // 4 * ch, (i % 4 + 1) * cw, (i // 4 + 1) * ch)).convert('RGBA')))
-    white = (c[..., 3] > 0) & (c[..., :3].min(-1) > 244)                      # paper trapped between limbs
-    lab, n = ndimage.label(white)
-    if n:
-        size = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1))
-        low = np.array([o[0].start > 220 for o in ndimage.find_objects(lab)])
-        c[..., 3][np.isin(lab, 1 + np.nonzero((size > 250) | (low & (size > 20)))[0])] = 0
+    c = np.array(sheet.crop((i % 4 * cw, i // 4 * ch, (i % 4 + 1) * cw, (i // 4 + 1) * ch)))
+    c[..., 3] = np.clip((c[..., 3].astype(float) - 70) * 255 / 160, 0, 255)     # drop the faint coloured haze
     lab, n = ndimage.label(c[..., 3] > 0)
     size = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1))
     c[..., 3][~np.isin(lab, 1 + np.nonzero(size > 400)[0])] = 0
