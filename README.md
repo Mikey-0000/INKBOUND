@@ -4,12 +4,12 @@ A cartoon platformer about a courier delivering colour to a world that is being 
 
 **Play in the browser:** https://mikey-0000.github.io/INKBOUND/
 
-The courier is Fold, a spirit folded from old letters. Same courier, same game, but every chapter is drawn from scratch in its own art style.
+Same courier, same game, but every chapter is drawn from scratch in its own art style.
 
 | Chapter | Art style | New move |
 |---|---|---|
 | 1. The Forgotten Inkwood | painted woodland, vintage cartoon characters | climbing, red-cap bounces, paint lantern, faded boughs |
-| 2. The Moonlit Keep | gothic pixel art | wing glide |
+| 2. The Moonlit Keep | gothic pixel art | cape glide |
 | 3. After Hours | Japanese woodblock print | wall jump, ink dash |
 | 4. Dreamwalker | child's crayon drawing | gravity flip |
 | 5. The Clockwork Eraser | cut-paper craft | a chase using your moves |
@@ -68,8 +68,6 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
     godot --headless -s tests/solve.gd                    # every page is completable, all four difficulties
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving
     godot --headless --export-release Web build/web/index.html
-
-Fold's sprites come from `python3 tools/fold/build.py`. Run it last: the `rig` and `styles` builds above still draw the earlier courier over him.
 
 The art tools need `pycairo`, `numpy` and `Pillow`; audio needs `ffmpeg`. The web build is served from the `gh-pages` branch.
 

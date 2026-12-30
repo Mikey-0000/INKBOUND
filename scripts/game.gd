@@ -3,7 +3,7 @@ extends Node2D
 
 const SAVE := "user://inkbound.cfg"
 const NAMES := ["The Forgotten Inkwood", "The Moonlit Keep", "After Hours", "Dreamwalker", "The Clockwork Eraser"]
-const BLURB := ["Stomp and ride", "Wing glide", "Wall jump + dash", "Flip gravity", "The great escape"]
+const BLURB := ["Stomp and ride", "Cape glide", "Wall jump + dash", "Flip gravity", "The great escape"]
 
 var sim := Sim.new()
 var view: LevelView

@@ -43,7 +43,7 @@ def arena(l, hp=3):
     return l.d
 
 def floorboards():
-    l = L(1, 'The Moonlit Keep', 'Unfold your wings to glide.', dict(glide=True))
+    l = L(1, 'The Moonlit Keep', 'Spread your cape to glide.', dict(glide=True))
     l.hint(0, 'Hold Space while falling to glide.')
     l.ground(0, 640); l.block(380, 480, 140); l.block(560, 370, 150); l.inks(720, 1080, 380, 6)
     l.ground(1150, 1600); l.walker(1330, 120); l.thorns(1490, 70)
