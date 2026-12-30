@@ -67,11 +67,35 @@ def shoe(pen, x, y, ang, sc=1.0):
     c.restore()
 
 def arm(pen, shoulder, hand, bend, ang, shape, far):
+    """A sleeve with a shoulder, a soft elbow and a wrist, tapering to the glove."""
     sx, sy = shoulder; hx, hy = hand
-    dx, dy = hx - sx, hy - sy; d = math.hypot(dx, dy) or 1
-    mid = ((sx + hx) / 2 - dy / d * bend * 2.0, (sy + hy) / 2 + dx / d * bend * 2.0)
-    pen.hose(shoulder, mid, hand, 21, '#26506f' if far else COAT)
-    glove(pen, hx, hy, ang, shape, .94 if far else 1.0)
+    d = math.hypot(hx - sx, hy - sy) or 1
+    ux, uy = (hx - sx) / d, (hy - sy) / d
+    # length follows the reach, so the elbow only ever bends gently
+    total = max(d * 1.05, min(68.0, max(d * 1.12, 42.0)))
+    up = total * .52; low = total - up
+    a = (up * up - low * low + d * d) / (2 * d)
+    off = math.sqrt(max(0.0, up * up - a * a))
+    base = (sx + ux * a, sy + uy * a)
+    out = -1.0 if far else 1.0                  # elbows point down and away from the body
+    elbow = max(((base[0] - uy * off * k, base[1] + ux * off * k) for k in (1, -1)),
+                key=lambda e: e[1] + .6 * out * e[0])
+    fx, fy = hx - elbow[0], hy - elbow[1]; fl = math.hypot(fx, fy) or 1
+    fx, fy = fx / fl, fy / fl
+    wrist = (hx - fx * 11, hy - fy * 11)
+    c = pen.c
+    def trace():
+        c.move_to(*shoulder); c.curve_to(*elbow, *elbow, *wrist)
+    def point(t):
+        q = 1 - t
+        return tuple(q ** 3 * shoulder[i] + 3 * q * t * (q + t) * elbow[i] + t ** 3 * wrist[i] for i in (0, 1))
+    col = '#24496a' if far else COAT
+    for width, paint in ((0, INK), (-9, hexc(col))):      # ink pass, then cloth
+        c.set_source_rgba(*(paint if len(paint) == 4 else (*paint, 1)))
+        for k in range(14):
+            c.set_line_width(27 - 9 * k / 13 + width)
+            c.move_to(*point(k / 14)); c.line_to(*point((k + 1) / 14)); c.stroke()
+    glove(pen, hx, hy, math.atan2(fy, fx), shape, .8 if far else .86)
 
 def leg(pen, hip, foot, ang, far):
     hx, hy = hip; fx, fy = foot
