@@ -32,7 +32,10 @@ func hide_card() -> void:
 	age = 99.0
 
 func _process(delta: float) -> void:
-	if not visible or get_tree().paused:
+	if not visible:
+		return
+	self_modulate.a = 0.0 if get_tree().paused else 1.0
+	if get_tree().paused:
 		return
 	age += delta
 	if age > LIFE:

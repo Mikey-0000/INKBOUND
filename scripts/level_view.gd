@@ -251,9 +251,9 @@ func _draw_strokes(o: Vector2, sim: Sim) -> void:
 			bottom.append(at + Vector2(x, (thick + sin(i * 4.1) * 2.0) * s[3]))
 		bottom.reverse()
 		var poly := top + bottom
-		draw_colored_polygon(poly, Color("17111f"))
+		draw_colored_polygon(poly, Color("ee3b2b"))      # red ink, so it reads on any page
 		poly.append(poly[0])
-		draw_polyline(poly, Color("fde9c9"), 3.0, true)
+		draw_polyline(poly, Color("17111f"), 4.0, true)
 		draw_line(at + Vector2(-w + 14, 3 * s[3]), at + Vector2(-w + 14 + (2.0 * w - 34) * grown, 4 * s[3]), Color("fde9c9"), 1.5, true)
 
 ## Leave a flattened acorn where one was just stomped.

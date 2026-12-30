@@ -90,6 +90,13 @@ func _setup_input() -> void:
 		m.axis_value = side[1]
 		m.device = -1
 		InputMap.action_add_event(side[0], m)
+	# the engine gives menus no controller button to confirm or go back with
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var b := InputEventJoypadButton.new()
+		b.button_index = pair[1]
+		b.device = -1
+		if not InputMap.action_has_event(pair[0], b):
+			InputMap.action_add_event(pair[0], b)
 
 func save() -> void:
 	var cfg := ConfigFile.new()
@@ -223,6 +230,8 @@ func load_world(w: int) -> void:
 
 func load_level(id: String) -> void:
 	_drop_panel()
+	if ui and ui.cut:
+		ui.cut.stop()
 	sim.load_level(JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s.json" % id)))
 	hp = rules.hearts
 	taken = {}
@@ -278,10 +287,14 @@ func respawn() -> void:
 		music("w%d" % world)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == "done" and _finish > 0.0 and event.is_action_pressed("jump"):
+		_finish = Sim.DT      # straight to the results
 	if state != "play" or locked:
 		return
 	if view.director.cinematic() and (event.is_action_pressed("jump") or event.is_action_pressed("left") or event.is_action_pressed("right")):
 		view.director.skip()
+	if event.is_action_pressed("jump") and ui.cut.showing():
+		ui.cut.stop()
 	if event.is_action_pressed("pause"):
 		set_pause(not get_tree().paused)
 	elif event.is_action_pressed("dash"):
@@ -451,3 +464,5 @@ func _finish_chapter() -> void:
 	for i in 10:
 		view.fx.add("twinkle", Vector2(sim.x, sim.y - 20), 1.0, Color("ffd23a"), Vector2.from_angle(i * TAU / 10.0) * 420.0, 0.0, 1.0, 7.0)
 	_finish = 1.8
+	if not reduced:
+		ui.cut.ending(world)

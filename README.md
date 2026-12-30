@@ -52,7 +52,11 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
 | Jump (hold to glide) | Space, W, Up | A |
 | Dash | Shift, K | X |
 | Flip gravity | E, J | Y |
+| Draw a ledge (in mid-air) | Q, L | RB |
 | Pause | Esc, P | Start |
+| Frame rate counter | F3 | |
+
+Drawn ledges last under two seconds. You start with one, eight ink drops refill one (three at most), and The Final Draft gives none free.
 
 ## Build and test
     cd tools && python3 levels.py          # chapters 2 to 5: level JSON and platform art
@@ -68,9 +72,10 @@ Each chapter ends in a boss room, and each boss is beaten with that chapter's mo
     godot --headless --import .
     godot --headless -s tests/solve.gd                    # every page is completable, all four difficulties
     godot --headless --fixed-fps 60 -s tests/flow.gd      # menus, damage, saving
+    godot --headless --fixed-fps 60 -s tests/nav.gd       # every menu by keyboard and by controller
     godot --headless --export-release Web build/web/index.html
 
 The art tools need `pycairo`, `numpy` and `Pillow`; audio needs `ffmpeg`. The web build is served from the `gh-pages` branch.
 
 ## Not done yet
-Pages 2 and 3 of chapter one and the new Acorn King. The painted art is made by code, not by an illustrator. The courier has a drawn 12-frame run; standing, jumping and landing are still single drawings. Chapters 2 to 5 finish the same drawings in their own styles and keep their earlier scenery. No touch controls. Frame rate has not been measured on real hardware and controller input has not been tried on a physical pad.
+Pages 2 and 3 of chapter one and the new Acorn King. The painted art is made by code, not by an illustrator. The courier has drawn 12-frame walk, run and sprint cycles; every other action holds one drawing (see `docs/courier_animation_prompts.md`). Erasing obstacles, travelling between panels and switching mediums are not built. Chapters 2 to 5 finish the same drawings in their own styles and keep their earlier scenery. No touch controls. Frame rate has not been measured on real hardware and controller input has only been tested with simulated button presses.

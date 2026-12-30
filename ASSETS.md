@@ -48,4 +48,4 @@ For chapters 2 to 5, after changing poses update the neck positions in `art/anch
 
 `scripts/chapter_book.gd` and `scripts/diorama.gd` draw chapter select; `scripts/mode_select.gd` draws difficulty select; `scripts/ink_wipe.gd` is the shared transition.
 
-`scripts/reactive.gd` places the birds, bushes and caps that react to the courier in the Inkwood.
+`scripts/reactive.gd` places what reacts to the courier in each chapter (birds, bushes, bats, lanterns, doodles, cogs, the leaf gate). `scripts/comic_cut.gd` draws the boss and ending panels, `scripts/pause_menu.gd` and `scripts/results_card.gd` the pause and results screens.

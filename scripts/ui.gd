@@ -11,6 +11,8 @@ var root: Control
 var overlay: ColorRect
 var hud_draw: Control
 var card: TitleCard
+var cut: ComicCut
+var fps: Label          ## F3 shows the frame rate
 var wipe: ColorRect
 var _wipe := 0.0
 var page: PageTurn
@@ -77,6 +79,9 @@ void fragment() {
 	card = TitleCard.new()
 	card.game = game
 	add_child(card)
+	cut = ComicCut.new()
+	cut.game = game
+	add_child(cut)
 	wipe = ColorRect.new()
 	wipe.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,6 +93,16 @@ void fragment() {
 	page = PageTurn.new()
 	page.off = game.reduced
 	add_child(page)
+	fps = Label.new()
+	fps.position = Vector2(12, 692)
+	fps.visible = false
+	fps.add_theme_constant_override("outline_size", 6)
+	fps.add_theme_color_override("font_outline_color", INK)
+	add_child(fps)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		fps.visible = not fps.visible
 
 ## Uncover the screen with this world's own transition.
 func reveal() -> void:
@@ -98,11 +113,18 @@ func reveal() -> void:
 	m.set_shader_parameter("p", 1.0)
 
 func banner(title: String, sub: String, boss := false) -> void:
+	cut.stop()
+	if boss and not game.reduced:
+		card.hide_card()
+		cut.boss(game.world, title, sub)
+		return
 	card.show_card(title, sub, game.world, boss)
 
 func _clear() -> void:
 	if card and game.state != "play":
 		card.hide_card()
+	if cut and not game.state in ["play", "done"]:
+		cut.stop()
 	for c in root.get_children():
 		root.remove_child(c)
 		c.queue_free()
@@ -164,6 +186,8 @@ func hud() -> void:
 	root.add_child(hud_draw)
 
 func _process(delta: float) -> void:
+	if fps.visible:
+		fps.text = "%d fps" % Engine.get_frames_per_second()
 	if _wipe > 0.0:
 		_wipe = maxf(0.0, _wipe - delta / 0.75)
 		(wipe.material as ShaderMaterial).set_shader_parameter("p", _wipe)
@@ -243,6 +267,7 @@ func pause() -> void:
 	root.add_child(p)
 
 func complete() -> void:
+	cut.stop()
 	_clear()
 	var r := ResultsCard.new()
 	r.game = game
